@@ -121,7 +121,6 @@ def device_quick_actions(device):
     is_printer = "impressora" in kind
     is_cctv = any(word in kind for word in ("cftv", "camera", "dvr", "nvr"))
     is_voip = any(word in kind for word in ("telefonia", "voip"))
-    has_snmp = bool(device.get("snmp_descr")) or bool(device.get("l2_observation")) or bool(device.get("switch_observations"))
 
     web_category = is_infra or is_printer or is_cctv or is_voip
     can_http = bool(open_ports & {80, 8080, 8000, 8888}) or web_category
@@ -130,7 +129,7 @@ def device_quick_actions(device):
     can_ssh = (22 in open_ports) or is_infra or (is_server and 3389 not in open_ports)
     can_smb = bool(open_ports & {445, 139}) or is_workstation or (is_server and 22 not in open_ports)
     can_wol = has_mac and (is_workstation or is_server) and not is_infra
-    can_switch_tools = is_infra or has_snmp
+    can_switch_tools = is_infra
 
     return {
         "copyIp": True,

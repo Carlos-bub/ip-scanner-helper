@@ -65,6 +65,7 @@ class InventoryTests(unittest.TestCase):
         workstation = device_quick_actions({
             "ip": "192.0.2.30", "tipo": "Estação",
             "mac": "00:11:22:33:44:66", "portas": "SMB(445) · RDP(3389)",
+            "snmp_descr": "Não disponível",
         })
         self.assertTrue(workstation["rdp"])
         self.assertTrue(workstation["smb"])
