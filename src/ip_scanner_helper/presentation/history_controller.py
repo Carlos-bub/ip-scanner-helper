@@ -8,9 +8,10 @@ from queue import Empty
 import time
 
 from PySide6.QtCore import QObject, Property, QTimer, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from ip_scanner_helper.domain.history import compare_sessions, address_rows
+from ip_scanner_helper.domain.history import compare_sessions, address_rows, suggest_unobserved_address
 from ip_scanner_helper.domain.history_maintenance import observation_age
 
 
@@ -59,7 +60,8 @@ class HistoryController(QObject):
                       "sessions": [], "selectedId": "", "selectedTitle": "", "sessionDetails": "",
                       "compareIds": [], "compareLabels": [], "diffRows": [], "addressRows": [],
                       "view": "sessions", "canLoad": False, "canReserve": False, "canRestore": False,
-                      "reservations": [], "dbPath": str(getattr(getattr(service, "store", None), "path", "")),
+                      "reservations": [], "suggestedIp": "",
+                      "dbPath": str(getattr(getattr(service, "store", None), "path", "")),
                       "databaseInfo": {}, "maintenancePreview": {}, "maintenanceStatus": ""}
         self.timer = QTimer(self)
         self.timer.setInterval(100)
@@ -291,9 +293,33 @@ class HistoryController(QObject):
             for row in address_rows(selected, reservations):
                 age = observation_age(context["observations"].get(row["ip"]), context["as_of"], self._aging_days())
                 rows.append(dict(row, stateCode=row["state"], state=row["state_label"], **age))
-            self._data.update(view="addresses", reservations=reservations, addressRows=rows,
+            self._data.update(view="addresses", reservations=reservations, addressRows=rows, suggestedIp="",
                               status="Idade dos registros até a data desta coleta, no histórico retido. Ausência de resposta não garante IP disponível.")
         self._request("address_context", selected["id"], callback=received)
+
+    @Slot(result=str)
+    def suggestNextIp(self):
+        rows = self._data.get("addressRows") or []
+        if not rows:
+            self._data["status"] = "Abra os endereços de uma coleta concluída para sugerir o próximo IP."
+            self._publish()
+            return ""
+        gateway = ((self._selected or {}).get("network_context", {}).get("interface") or {}).get("gateway")
+        suggestion = suggest_unobserved_address(rows, gateway=gateway)
+        if suggestion is None:
+            self._data["suggestedIp"] = ""
+            self._data["status"] = "Nenhum endereço elegível sem resposta nesta coleta (verifique se a coleta foi concluída sem interrupções)."
+            self._publish()
+            return ""
+        ip = suggestion["ip"]
+        self._data["suggestedIp"] = ip
+        self._data["status"] = suggestion["reason"]
+        app = QGuiApplication.instance()
+        clipboard = QGuiApplication.clipboard() if isinstance(app, QGuiApplication) else None
+        if clipboard is not None:
+            clipboard.setText(ip)
+        self._publish()
+        return ip
 
     @Slot(str, str, str)
     def saveReservation(self, ip, label, tags):

@@ -1,6 +1,7 @@
 """Desktop presentation contracts; all data and service events are local."""
 
 from pathlib import Path
+from dataclasses import replace
 from datetime import datetime
 from queue import Queue
 import tempfile
@@ -10,8 +11,10 @@ from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication, QModelIndex, QPersistentModelIndex, Qt
 
 from ip_scanner_helper.domain.interfaces import LocalInterface
+from ip_scanner_helper.domain.wol import build_magic_packet, normalize_wol_mac
 from ip_scanner_helper.bootstrap import create_desktop_services
 from ip_scanner_helper.application.scan_service import ScanEvent
+from ip_scanner_helper.infrastructure.network.wol import send_wake_on_lan
 from ip_scanner_helper.presentation.qt_controller import ScannerController
 
 
@@ -269,6 +272,42 @@ class QtControllerTests(unittest.TestCase):
         self.assertEqual(c.devices[0]["status"], "Identificação interrompida")
         self.assertFalse(c.devices[0]["coleta_completa"])
         self.assertEqual(c.state["progress"], 0)
+
+    def test_quick_actions_and_wake_on_lan_magic_packet(self):
+        packet = build_magic_packet("00-11-22-33-44-55")
+        self.assertEqual(len(packet), 102)
+        self.assertTrue(packet.startswith(b"\xff" * 6))
+        self.assertEqual(packet[6:], bytes.fromhex("001122334455") * 16)
+        with self.assertRaises(ValueError):
+            normalize_wol_mac("FF:FF:FF:FF:FF:FF")
+        with self.assertRaises(ValueError):
+            normalize_wol_mac("01:00:5E:00:00:01")
+
+        with patch("ip_scanner_helper.infrastructure.network.wol.socket.socket") as mock_sock:
+            sock_instance = mock_sock.return_value.__enter__.return_value
+            normalized = send_wake_on_lan("00:11:22:33:44:55", "192.0.2.10")
+            self.assertEqual(normalized, "00:11:22:33:44:55")
+            self.assertTrue(sock_instance.sendto.called)
+
+        c = self.live()
+        c.selectRow(0)
+        c._data["selected"]["mac"] = "00:11:22:33:44:55"
+        c._data["selected"]["portas"] = "HTTP-Alt(8080) · HTTPS-Alt(8443)"
+        notices = []
+        c.notice.connect(lambda title, text: notices.append((title, text)))
+        wol_calls = []
+        c.desktop = replace(c.desktop, wake_on_lan=lambda mac, ip: (wol_calls.append((mac, ip)) or "00:11:22:33:44:55"))
+        with patch("ip_scanner_helper.presentation.qt_controller.subprocess.Popen") as popen, \
+             patch("ip_scanner_helper.presentation.qt_controller.QDesktopServices.openUrl") as open_url:
+            c.action("smb")
+            popen.assert_called_with(["explorer.exe", "\\\\192.0.2.2"])
+            c.action("http")
+            self.assertEqual(open_url.call_args.args[0].toString(), "http://192.0.2.2:8080")
+            c.action("https")
+            self.assertEqual(open_url.call_args.args[0].toString(), "https://192.0.2.2:8443")
+            c.action("wol")
+            self.assertEqual(wol_calls, [("00:11:22:33:44:55", "192.0.2.2")])
+            self.assertTrue(any(title == "Wake-on-LAN enviado" for title, _ in notices))
 
 
 if __name__ == "__main__":

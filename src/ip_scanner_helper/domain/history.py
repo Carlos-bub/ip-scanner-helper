@@ -421,3 +421,54 @@ def address_rows(snapshot, reservations):
                      "label": reservation["label"] if reservation else "", "tags": reservation["tags"] if reservation else [],
                      "last_seen": device.get("visto_em", snapshot["started_at"]) if device else None})
     return rows
+
+
+def suggest_unobserved_address(rows, gateway=None):
+    """Select the safest candidate IP among completed no-response targets without claiming DHCP availability."""
+    if not isinstance(rows, (list, tuple)):
+        return None
+    clean_gateway = valid_gateway = None
+    if isinstance(gateway, str):
+        try:
+            valid_gateway = _ip(gateway)
+            clean_gateway = valid_gateway
+        except ValueError:
+            clean_gateway = None
+
+    candidates = [
+        row for row in rows
+        if isinstance(row, Mapping)
+        and (row.get("stateCode") or row.get("state")) == "no_response"
+        and not row.get("reserved")
+        and row.get("ip") != clean_gateway
+    ]
+    if not candidates:
+        return None
+
+    for row in candidates:
+        if not row.get("last_record"):
+            ip = row["ip"]
+            return {
+                "ip": ip,
+                "tier": "unobserved",
+                "reason": f"Sugestão: {ip} — sem resposta nesta coleta concluída, sem reserva manual e sem registro anterior no histórico retido. Confirme no DHCP antes de atribuir.",
+            }
+
+    for row in candidates:
+        if row.get("aged"):
+            ip = row["ip"]
+            age_label = row.get("age_label") or "observação antiga"
+            return {
+                "ip": ip,
+                "tier": "aged",
+                "reason": f"Sugestão com ressalva: {ip} — sem resposta nesta coleta e sem reserva, mas com histórico antigo ({age_label}).",
+            }
+
+    first = candidates[0]
+    ip = first["ip"]
+    age_label = first.get("age_label") or "visto recentemente"
+    return {
+        "ip": ip,
+        "tier": "recent",
+        "reason": f"Atenção: todos os IPs sem resposta possuem histórico recente. Candidato: {ip} ({age_label}). Verifique se o equipamento está apenas desligado.",
+    }

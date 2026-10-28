@@ -72,3 +72,4 @@ class DesktopServices:
     switch_mapper: SwitchMapper
     export_diagram: Callable[[str | Path, list[dict], str | None, str], None]
     l2_collector: L2Discovery | None = None
+    wake_on_lan: Callable[[str, str | None], str] | None = None

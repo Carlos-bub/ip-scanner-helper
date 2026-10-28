@@ -351,10 +351,19 @@ ApplicationWindow {
                             }
                         }
                     }
-                    RowLayout {
+                    Text { textFormat: Text.PlainText; text: "Ações rápidas"; color: Theme.muted; font.pixelSize: 11; font.weight: Font.DemiBold }
+                    GridLayout {
                         Layout.fillWidth: true
-                        AppButton { text: "Copiar IP"; Layout.fillWidth: true; onClicked: scanner.copy("ip") }
-                        AppButton { text: "Abrir HTTPS"; Layout.fillWidth: true; enabled: !root.state.demo; onClicked: scanner.action("https") }
+                        columns: 3; columnSpacing: 6; rowSpacing: 6
+                        AppButton { objectName: "actionCopyIp"; text: "Copiar IP"; Layout.fillWidth: true; implicitHeight: 30; onClicked: scanner.copy("ip") }
+                        AppButton { objectName: "actionCopyMac"; text: "Copiar MAC"; Layout.fillWidth: true; implicitHeight: 30; onClicked: scanner.copy("mac") }
+                        AppButton { objectName: "actionPing"; text: "Ping -t"; Layout.fillWidth: true; implicitHeight: 30; enabled: !root.state.demo; onClicked: scanner.action("ping") }
+                        AppButton { objectName: "actionHttp"; text: "Web HTTP"; Layout.fillWidth: true; implicitHeight: 30; enabled: !root.state.demo; onClicked: scanner.action("http") }
+                        AppButton { objectName: "actionHttps"; text: "HTTPS"; Layout.fillWidth: true; implicitHeight: 30; enabled: !root.state.demo; onClicked: scanner.action("https") }
+                        AppButton { objectName: "actionRdp"; text: "RDP"; Layout.fillWidth: true; implicitHeight: 30; enabled: !root.state.demo; onClicked: scanner.action("rdp") }
+                        AppButton { objectName: "actionSsh"; text: "SSH"; Layout.fillWidth: true; implicitHeight: 30; enabled: !root.state.demo; onClicked: scanner.action("ssh") }
+                        AppButton { objectName: "actionSmb"; text: "SMB (\\\\IP)"; Layout.fillWidth: true; implicitHeight: 30; enabled: !root.state.demo; onClicked: scanner.action("smb") }
+                        AppButton { objectName: "actionWol"; text: "Wake-on-LAN"; Layout.fillWidth: true; implicitHeight: 30; enabled: !root.state.demo; onClicked: scanner.action("wol") }
                     }
                     AppButton { text: "Mapear portas do switch"; Layout.fillWidth: true; enabled: !root.state.demo && root.state.selectedIp.length > 0 && !root.state.scanning && !root.state.l2Busy; onClicked: { scanner.mapSwitch(community.text); switchDialog.open(); } }
                     AppButton { objectName: "openL2"; text: "Consultar vizinhos e VLANs"; Layout.fillWidth: true; enabled: !root.state.demo && root.state.selectedIp.length > 0 && !root.state.scanning && !root.state.switchBusy && !root.state.l2Busy; onClicked: { scanner.collectL2(community.text); l2Dialog.open(); } }
@@ -457,6 +466,8 @@ ApplicationWindow {
         MenuItem { text: "Ping contínuo"; enabled: !root.state.demo; onTriggered: scanner.action("ping") }
         MenuItem { text: "Conexão RDP"; enabled: !root.state.demo; onTriggered: scanner.action("rdp") }
         MenuItem { text: "Conexão SSH"; enabled: !root.state.demo; onTriggered: scanner.action("ssh") }
+        MenuItem { text: "Pastas compartilhadas (SMB)"; enabled: !root.state.demo; onTriggered: scanner.action("smb") }
+        MenuItem { text: "Wake-on-LAN (WoL)"; enabled: !root.state.demo; onTriggered: scanner.action("wol") }
         MenuItem { text: "Mapear portas"; enabled: !root.state.demo && !root.state.scanning && !root.state.l2Busy; onTriggered: { scanner.mapSwitch(community.text); switchDialog.open(); } }
         MenuItem { text: "Vizinhos e VLANs"; enabled: !root.state.demo && !root.state.scanning && !root.state.switchBusy && !root.state.l2Busy; onTriggered: { scanner.collectL2(community.text); l2Dialog.open(); } }
     }

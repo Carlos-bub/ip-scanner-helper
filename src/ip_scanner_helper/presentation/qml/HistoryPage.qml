@@ -166,10 +166,21 @@ Item {
                         spacing: 9
                         Text { text: "Estados desta coleta. Um endereço sem observação não está confirmado como livre."; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap }
                         RowLayout {
-                            Layout.fillWidth: true
+                            Layout.fillWidth: true; spacing: 8
                             AppButton { objectName: "historyListMode"; text: "Lista"; variant: !dialog.heatmap ? "primary" : "quiet"; onClicked: dialog.heatmap = false }
                             AppButton { objectName: "historyHeatmapMode"; text: "Mapa de endereços"; variant: dialog.heatmap ? "primary" : "quiet"; onClicked: dialog.heatmap = true }
                             Item { Layout.fillWidth: true }
+                            AppButton {
+                                objectName: "historySuggestIp"
+                                text: "Sugerir próximo IP"
+                                enabled: dialog.snapshot.addressRows.length > 0 && !dialog.snapshot.busy
+                                onClicked: {
+                                    let nextIp = dialog.history.suggestNextIp();
+                                    if (nextIp) {
+                                        reservationIp.text = nextIp;
+                                    }
+                                }
+                            }
                         }
                         StackLayout {
                             Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 80
@@ -185,7 +196,10 @@ Item {
                                     objectName: "historyAddressTile:" + modelData.ip
                                     width: heatmapGrid.cellWidth - 6; height: heatmapGrid.cellHeight - 6; padding: 8
                                     background: Rectangle {
-                                        color: parent.hovered ? Theme.hover : Theme.subtle; radius: 5; border.color: Theme.border
+                                        color: modelData.ip === dialog.snapshot.suggestedIp ? Theme.selection : (parent.hovered ? Theme.hover : Theme.subtle)
+                                        radius: 5
+                                        border.color: modelData.ip === dialog.snapshot.suggestedIp ? Theme.accent : Theme.border
+                                        border.width: modelData.ip === dialog.snapshot.suggestedIp ? 2 : 1
                                         Rectangle { width: 4; height: parent.height - 14; x: 0; y: 7; radius: 2; color: modelData.stateCode === "observed" ? Theme.accent : modelData.stateCode === "reserved" ? Theme.warning : modelData.stateCode === "partial" ? "#6096b0" : Theme.disabledInk }
                                     }
                                     contentItem: Column {
@@ -209,7 +223,12 @@ Item {
                                 delegate: ItemDelegate {
                                     required property var modelData
                                     width: addresses.width; height: 80; padding: 8
-                                    background: Rectangle { color: parent.hovered ? Theme.selection : Theme.subtle; radius: 5 }
+                                    background: Rectangle {
+                                        color: modelData.ip === dialog.snapshot.suggestedIp ? Theme.selection : (parent.hovered ? Theme.selection : Theme.subtle)
+                                        radius: 5
+                                        border.color: modelData.ip === dialog.snapshot.suggestedIp ? Theme.accent : "transparent"
+                                        border.width: modelData.ip === dialog.snapshot.suggestedIp ? 1.5 : 0
+                                    }
                                     contentItem: ColumnLayout {
                                         spacing: 3
                                         RowLayout {

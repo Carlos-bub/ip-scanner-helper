@@ -10,6 +10,7 @@ from ip_scanner_helper.infrastructure.network.interfaces import discover_interfa
 from ip_scanner_helper.infrastructure.network.resolver import NetworkResolver
 from ip_scanner_helper.infrastructure.network.switch_port_mapper import SwitchPortMapper
 from ip_scanner_helper.infrastructure.network.l2_discovery import L2Collector
+from ip_scanner_helper.infrastructure.network.wol import send_wake_on_lan
 from ip_scanner_helper.infrastructure.preferences import JsonPreferencesStore, default_settings_path
 from ip_scanner_helper.infrastructure.credential_vault import EncryptedCredentialVault
 from ip_scanner_helper.infrastructure.windows_dpapi import WindowsDPAPI
@@ -42,4 +43,5 @@ def create_desktop_services():
         switch_mapper=SwitchPortMapper(),
         export_diagram=export_diagram,
         l2_collector=L2Collector(),
+        wake_on_lan=send_wake_on_lan,
     )

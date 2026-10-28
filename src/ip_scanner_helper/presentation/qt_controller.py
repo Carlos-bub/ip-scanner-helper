@@ -723,7 +723,10 @@ class ScannerController(QObject):
             ip = str(IPv4Address(device["ip"]))
             if name in ("http", "https"):
                 ports = str(device.get("portas", ""))
-                port = ":8443" if name == "https" and "8443" in ports and "HTTPS(443)" not in ports else ""
+                if name == "https":
+                    port = ":8443" if "8443" in ports and "443" not in ports.replace("8443", "") else ""
+                else:
+                    port = ":8080" if "8080" in ports and "80" not in ports.replace("8080", "") else ""
                 QDesktopServices.openUrl(QUrl(f"{name}://{ip}{port}"))
             elif name == "rdp":
                 subprocess.Popen(["mstsc.exe", f"/v:{ip}"])
@@ -731,8 +734,16 @@ class ScannerController(QObject):
                 subprocess.Popen(["cmd.exe", "/c", "ping", "-t", ip], creationflags=subprocess.CREATE_NEW_CONSOLE)
             elif name == "ssh":
                 subprocess.Popen(["cmd.exe", "/k", "ssh", ip], creationflags=subprocess.CREATE_NEW_CONSOLE)
+            elif name == "smb":
+                subprocess.Popen(["explorer.exe", f"\\\\{ip}"])
+            elif name == "wol":
+                if self.desktop.wake_on_lan is None:
+                    raise ValueError("Serviço Wake-on-LAN não disponível.")
+                mac = str(device.get("mac") or "")
+                normalized_mac = self.desktop.wake_on_lan(mac, ip)
+                self.notice.emit("Wake-on-LAN enviado", f"Pacote mágico UDP enviado em broadcast para {normalized_mac} ({ip}).")
         except (ValueError, OSError) as exc:
-            self.notice.emit("Não foi possível abrir", str(exc))
+            self.notice.emit("Não foi possível executar a ação", str(exc))
 
     def export_to(self, path, kind):
         if kind == "csv":

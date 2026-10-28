@@ -92,6 +92,10 @@ class HistoryControllerTests(unittest.TestCase):
         c.history.saveReservation("192.0.2.2", "Impressora", "TI, Andar 1")
         self.wait(lambda: not c.history._pending)
         self.assertEqual(c.history.state["addressRows"][1]["state"], "Reservado manualmente")
+        suggested = c.history.suggestNextIp()
+        self.assertEqual(suggested, "192.0.2.3")
+        self.assertEqual(c.history.state["suggestedIp"], "192.0.2.3")
+        self.assertIn("192.0.2.3", c.history.state["status"])
 
     def test_individual_failed_target_is_persisted_as_inconclusive(self):
         c = self.controller

@@ -2,7 +2,7 @@ from copy import deepcopy
 import json
 import unittest
 
-from ip_scanner_helper.domain.history import sanitize_snapshot, compare_sessions, address_rows
+from ip_scanner_helper.domain.history import sanitize_snapshot, compare_sessions, address_rows, suggest_unobserved_address
 from tests.history_fixtures import snapshot
 
 
@@ -77,3 +77,22 @@ class HistoryDomainTests(unittest.TestCase):
         second["devices"][0]["coleta_completa"] = False
         result = compare_sessions(first, second)
         self.assertEqual(next(row["kind"] for row in result["rows"] if row["ip"] == "192.0.2.2"), "inconclusive")
+
+    def test_suggest_unobserved_address_prioritizes_unobserved_and_skips_reserved_and_gateway(self):
+        rows = [
+            {"ip": "192.0.2.1", "stateCode": "observed", "reserved": False, "last_record": "2026-10-28T12:00:00+00:00"},
+            {"ip": "192.0.2.2", "stateCode": "no_response", "reserved": True, "last_record": ""},
+            {"ip": "192.0.2.3", "stateCode": "no_response", "reserved": False, "last_record": "2026-10-01T12:00:00+00:00", "aged": True, "age_label": "Último registro há 27 dias"},
+            {"ip": "192.0.2.4", "stateCode": "no_response", "reserved": False, "last_record": ""},
+        ]
+        suggestion = suggest_unobserved_address(rows, gateway="192.0.2.1")
+        self.assertEqual(suggestion["ip"], "192.0.2.4")
+        self.assertEqual(suggestion["tier"], "unobserved")
+
+        rows_only_aged = rows[:3]
+        aged_suggestion = suggest_unobserved_address(rows_only_aged, gateway="192.0.2.1")
+        self.assertEqual(aged_suggestion["ip"], "192.0.2.3")
+        self.assertEqual(aged_suggestion["tier"], "aged")
+
+        incomplete_rows = [{"ip": "192.0.2.2", "stateCode": "not_scanned", "reserved": False}]
+        self.assertIsNone(suggest_unobserved_address(incomplete_rows))
