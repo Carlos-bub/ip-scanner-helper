@@ -1,6 +1,12 @@
 import unittest
 
-from ip_scanner_helper.domain.inventory import identity_source, inventory_metrics, matches_device, sorted_devices
+from ip_scanner_helper.domain.inventory import (
+    device_quick_actions,
+    identity_source,
+    inventory_metrics,
+    matches_device,
+    sorted_devices,
+)
 
 
 class InventoryTests(unittest.TestCase):
@@ -42,3 +48,40 @@ class InventoryTests(unittest.TestCase):
         self.assertFalse(matches_device(workstation, category="SERVIDOR"))
         self.assertTrue(matches_device(server, category="SERVIDOR"))
         self.assertFalse(matches_device(server, category="ESTACAO"))
+
+    def test_quick_actions_are_contextual_per_category_and_open_ports(self):
+        printer = device_quick_actions({
+            "ip": "192.0.2.20", "tipo": "Impressora",
+            "mac": "00:11:22:33:44:55", "portas": "JetDirect(9100) · HTTP(80)",
+        })
+        self.assertTrue(printer["http"])
+        self.assertTrue(printer["https"])
+        self.assertFalse(printer["rdp"])
+        self.assertFalse(printer["ssh"])
+        self.assertFalse(printer["smb"])
+        self.assertFalse(printer["wol"])
+        self.assertFalse(printer["switchTools"])
+
+        workstation = device_quick_actions({
+            "ip": "192.0.2.30", "tipo": "Estação",
+            "mac": "00:11:22:33:44:66", "portas": "SMB(445) · RDP(3389)",
+        })
+        self.assertTrue(workstation["rdp"])
+        self.assertTrue(workstation["smb"])
+        self.assertTrue(workstation["wol"])
+        self.assertFalse(workstation["http"])
+        self.assertFalse(workstation["https"])
+        self.assertFalse(workstation["ssh"])
+        self.assertFalse(workstation["switchTools"])
+
+        switch = device_quick_actions({
+            "ip": "192.0.2.2", "tipo": "Switch",
+            "mac": "00:11:22:33:44:77", "portas": "SSH(22) · HTTPS(443)",
+        })
+        self.assertTrue(switch["http"])
+        self.assertTrue(switch["https"])
+        self.assertTrue(switch["ssh"])
+        self.assertTrue(switch["switchTools"])
+        self.assertFalse(switch["rdp"])
+        self.assertFalse(switch["smb"])
+        self.assertFalse(switch["wol"])

@@ -18,7 +18,13 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QDesktopServices
 from PySide6.QtWidgets import QFileDialog
 
-from ip_scanner_helper.domain.inventory import identity_source, inventory_metrics, matches_device, sorted_devices
+from ip_scanner_helper.domain.inventory import (
+    device_quick_actions,
+    identity_source,
+    inventory_metrics,
+    matches_device,
+    sorted_devices,
+)
 from ip_scanner_helper.domain.topology import build_topology_graph
 from ip_scanner_helper.application.scan_service import ScanService
 from ip_scanner_helper.application.ports import DesktopServices, PreferencesStore, CredentialVault
@@ -217,6 +223,7 @@ class ScannerController(QObject):
             label, note = identity_source(device)
             device.update(identitySource=label, identityNote=note)
             device["evidenciasTexto"] = "\n".join(map(str, device.get("evidencias", [])))
+            device["actions"] = device_quick_actions(device)
         self._data.update(selectedIp=self._selected_ip, selected=device)
 
     @Slot(str)

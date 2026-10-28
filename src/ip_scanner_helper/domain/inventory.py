@@ -100,3 +100,47 @@ def inventory_metrics(devices):
     return {"total": len(devices), "sem_nome": sum(missing_name(d) for d in devices),
             "sem_mac": sum(missing_mac(d) for d in devices),
             "sem_categoria": sum(unknown_category(d) for d in devices)}
+
+
+def device_quick_actions(device):
+    """Return contextual quick-action visibility flags tailored to the device category and open ports."""
+    if not isinstance(device, dict) or not device.get("ip"):
+        return {
+            "copyIp": False, "copyMac": False, "ping": False,
+            "http": False, "https": False, "rdp": False,
+            "ssh": False, "smb": False, "wol": False, "switchTools": False,
+        }
+    kind = normalized(device.get("tipo", ""))
+    ports_text = str(device.get("portas", ""))
+    open_ports = {int(p) for p in re.findall(r"\b(\d{1,5})\b", ports_text) if 1 <= int(p) <= 65535}
+    has_mac = not missing_mac(device)
+
+    is_infra = any(word in kind for word in ("switch", "roteador", "firewall", "access point"))
+    is_server = "servidor" in kind
+    is_workstation = "estacao" in kind
+    is_printer = "impressora" in kind
+    is_cctv = any(word in kind for word in ("cftv", "camera", "dvr", "nvr"))
+    is_voip = any(word in kind for word in ("telefonia", "voip"))
+    has_snmp = bool(device.get("snmp_descr")) or bool(device.get("l2_observation")) or bool(device.get("switch_observations"))
+
+    web_category = is_infra or is_printer or is_cctv or is_voip
+    can_http = bool(open_ports & {80, 8080, 8000, 8888}) or web_category
+    can_https = bool(open_ports & {443, 8443}) or is_infra or is_printer or is_cctv
+    can_rdp = (3389 in open_ports) or ((is_workstation or is_server) and 22 not in open_ports and not is_infra)
+    can_ssh = (22 in open_ports) or is_infra or (is_server and 3389 not in open_ports)
+    can_smb = bool(open_ports & {445, 139}) or is_workstation or (is_server and 22 not in open_ports)
+    can_wol = has_mac and (is_workstation or is_server) and not is_infra
+    can_switch_tools = is_infra or has_snmp
+
+    return {
+        "copyIp": True,
+        "copyMac": has_mac,
+        "ping": True,
+        "http": can_http,
+        "https": can_https,
+        "rdp": can_rdp,
+        "ssh": can_ssh,
+        "smb": can_smb,
+        "wol": can_wol,
+        "switchTools": can_switch_tools,
+    }
