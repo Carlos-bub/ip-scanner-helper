@@ -9,11 +9,13 @@ import struct
 
 
 class EchoReplyHeader(ctypes.Structure):
-    # Read only the fixed-width prefix. Data/options pointer layouts differ
-    # between ICMP_ECHO_REPLY and ICMP_ECHO_REPLY32 and are not dereferenced.
+    # Read the fixed-width prefix plus Options.Ttl after the native Data pointer.
+    # Pointers themselves are never dereferenced.
     _fields_ = [("address", ctypes.c_uint32), ("status", ctypes.c_uint32),
                 ("round_trip_ms", ctypes.c_uint32), ("data_size", ctypes.c_uint16),
-                ("reserved", ctypes.c_uint16)]
+                ("reserved", ctypes.c_uint16), ("data_ptr", ctypes.c_void_p),
+                ("ttl", ctypes.c_uint8), ("tos", ctypes.c_uint8),
+                ("flags", ctypes.c_uint8), ("options_size", ctypes.c_uint8)]
 
 
 class IpNetRow(ctypes.Structure):
@@ -87,8 +89,8 @@ def get_ipv4_arp_table():
     raise OSError("ARP table kept growing during enumeration")
 
 
-def ping_ipv4(ip, timeout_ms=500):
-    """Return the native RTT, keeping sub-ms values as a bound, never a fake RTT.
+def ping_ipv4(ip, timeout_ms=500, *, include_ttl=False):
+    """Return the native RTT (and optional IPv4 TTL), keeping sub-ms values as a bound.
 
     A timeout or unsuccessful ICMP status returns absence of evidence. API
     unavailability raises OSError so the caller can use its bounded CLI fallback.
@@ -110,7 +112,9 @@ def ping_ipv4(ip, timeout_ms=500):
         if count:
             header = EchoReplyHeader.from_buffer(reply)
             if header.status == 0 and header.address == destination:
-                return True, float(header.round_trip_ms) if header.round_trip_ms else "< 1 ms"
-        return False, None
+                rtt = float(header.round_trip_ms) if header.round_trip_ms else "< 1 ms"
+                ttl = int(header.ttl) if 1 <= int(header.ttl) <= 255 else None
+                return (True, rtt, ttl) if include_ttl else (True, rtt)
+        return (False, None, None) if include_ttl else (False, None)
     finally:
         api.IcmpCloseHandle(handle)

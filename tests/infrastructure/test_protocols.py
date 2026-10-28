@@ -34,13 +34,14 @@ class ProtocolTests(unittest.TestCase):
         ET.fromstring(exchange.call_args.args[2])
 
     def test_ping_parses_reported_rtt_and_ignores_unreachable(self):
-        for output, code, expected in (
-            (b"Reply from 192.0.2.1: bytes=32 time=12ms TTL=64", 0, (True, 12)),
-            (b"Resposta de 192.0.2.1: bytes=32 tempo<1ms TTL=64", 0, (True, "< 1 ms")),
-            (b"Reply from 192.0.2.254: Destination host unreachable.", 0, (False, None)),
+        for output, code, expected, expected_ttl in (
+            (b"Reply from 192.0.2.1: bytes=32 time=12ms TTL=64", 0, (True, 12), (True, 12, 64)),
+            (b"Resposta de 192.0.2.1: bytes=32 tempo<1ms TTL=128", 0, (True, "< 1 ms"), (True, "< 1 ms", 128)),
+            (b"Reply from 192.0.2.254: Destination host unreachable.", 0, (False, None), (False, None, None)),
         ):
             with self.subTest(output=output), patch("ip_scanner_helper.infrastructure.network.resolver.subprocess.run", return_value=SimpleNamespace(stdout=output, returncode=code)):
                 self.assertEqual(NetworkResolver.ping_measurement_cli("192.0.2.1"), expected)
+                self.assertEqual(NetworkResolver.ping_measurement_cli("192.0.2.1", include_ttl=True), expected_ttl)
 
     def test_dns_cli_is_bounded_and_bilingual(self):
         for label in ("Name", "Nome"):

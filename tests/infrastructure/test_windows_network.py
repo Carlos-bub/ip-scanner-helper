@@ -15,23 +15,24 @@ from ip_scanner_helper.infrastructure.network.windows_network import (
 
 
 class NativeIcmpTests(unittest.TestCase):
-    def api(self, rtt=7, status=0, count=1, address="192.0.2.1"):
+    def api(self, rtt=7, status=0, count=1, address="192.0.2.1", ttl=128):
         def send(handle, destination, payload, size, options, reply, capacity, timeout):
             header = EchoReplyHeader.from_buffer(reply)
             header.address = struct.unpack("<I", socket.inet_aton(address))[0]
-            header.status, header.round_trip_ms = status, rtt
+            header.status, header.round_trip_ms, header.ttl = status, rtt, ttl
             return count
         return SimpleNamespace(IcmpCreateFile=Mock(return_value=0x12345678ABCDEF),
                                IcmpSendEcho=Mock(side_effect=send), IcmpCloseHandle=Mock())
 
     def test_native_rtt_and_submillisecond_value_use_reply_not_wall_clock(self):
         for rtt, expected in ((7, 7.0), (0, "< 1 ms")):
-            api = self.api(rtt=rtt)
+            api = self.api(rtt=rtt, ttl=128)
             with patch("ip_scanner_helper.infrastructure.network.windows_network._icmp_api", return_value=api):
                 self.assertEqual(ping_ipv4("192.0.2.1"), (True, expected))
+                self.assertEqual(ping_ipv4("192.0.2.1", include_ttl=True), (True, expected, 128))
             self.assertEqual(api.IcmpSendEcho.call_args.args[0], 0x12345678ABCDEF)
             self.assertEqual(api.IcmpSendEcho.call_args.args[-1], 500)
-            api.IcmpCloseHandle.assert_called_once_with(0x12345678ABCDEF)
+            self.assertEqual(api.IcmpCloseHandle.call_count, 2)
 
     def test_timeout_unreachable_and_different_reply_source_do_not_prove_presence(self):
         for kwargs in ({"count": 0}, {"status": 11003}, {"address": "192.0.2.254"}):

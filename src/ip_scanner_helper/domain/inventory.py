@@ -49,7 +49,7 @@ def matches_device(device, text="", category="TODOS", quality="Todos"):
     if quality == "Categoria não identificada" and not unknown_category(device):
         return False
     haystack = normalized(" ".join(str(device.get(field, "")) for field in
-                                   ("ip", "nome", "fabricante", "tipo", "mac", "origem", "portas", "dns_ptr")))
+                                   ("ip", "nome", "fabricante", "tipo", "mac", "origem", "portas", "dns_ptr", "so_estimado")))
     return all(word in haystack for word in normalized(text).split())
 
 

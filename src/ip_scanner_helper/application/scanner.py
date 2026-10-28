@@ -8,7 +8,7 @@ import time
 from ip_scanner_helper.domain.oui_database import identificar_fabricante_e_tipo
 from ip_scanner_helper.application.observations import ProbeRecorder, ScanCancelled
 from ip_scanner_helper.application.ports import NetworkProbe
-from ip_scanner_helper.domain.classification import classify_device
+from ip_scanner_helper.domain.classification import classify_device, estimate_os_from_ttl
 from ip_scanner_helper.domain.network_context import NetworkContext
 from ip_scanner_helper.domain.port_profiles import PortProfile, STANDARD_PROFILE
 from ip_scanner_helper.application.errors import ProbeTimeout, ScanIncomplete, TargetBudgetExceeded
@@ -56,7 +56,7 @@ def scan_device(ip: str, options: ScanOptions, cancelled: Event, arp_cache: dict
 def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolver, clock, limiter):
     evidence, incomplete = [], {}
     published = False
-    mac, latency = None, None
+    mac, latency, ttl = None, None, None
     ports, port_numbers = [], set()
     snmp_name = snmp_descr = snmp_source = dns = netbios = None
     pjl = onvif = sip = rdp = ssl_cn = web = ssh = ftp = ssdp = None
@@ -86,7 +86,7 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
             if isinstance(exc, TargetBudgetExceeded) and exc.partial is None:
                 raise
             return exc.partial if exc.partial is not None else {
-                "arp": (None, False), "icmp": (False, None), "tcp": [],
+                "arp": (None, False), "icmp": (False, None, None), "tcp": [],
                 "snmp": (None, None, None), "http": (None, None), "tls": (None, None),
             }.get(name)
 
@@ -96,11 +96,12 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
             return
         partial_mac = mac or arp_cache.get(ip)
         vendor, _ = identificar_fabricante_e_tipo(partial_mac)
-        early_kind, early_conf, _ = classify_device(None, port_numbers, vendor=vendor)
+        early_kind, early_conf, _ = classify_device(None, port_numbers, vendor=vendor, ttl=ttl)
         on_discovery({"ip": ip, "nome": "Dispositivo ativo", "fabricante": vendor,
                       "tipo": early_kind, "latencia": (
                           f"{latency:g} ms" if isinstance(latency, (float, int)) else latency or "Coletando…"),
                       "latencia_ms": latency if isinstance(latency, (float, int)) else None,
+                      "ttl": ttl, "so_estimado": estimate_os_from_ttl(ttl),
                       "mac": partial_mac or "Desconhecido", "origem_mac": (
                           "ARP atual" if mac else "Cache ARP; endereço não reconfirmado" if partial_mac else "Não disponível"),
                       "origem": "Detecção de presença", "confianca": early_conf,
@@ -114,9 +115,11 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
         if arp_active:
             evidence.append("ARP: resposta atual")
             publish_presence()
-        ping_active, latency = probe("icmp", resolver.ping_measurement, ip)
+        icmp_reply = probe("icmp", resolver.ping_measurement, ip, include_ttl=True)
+        ping_active, latency = icmp_reply[0], icmp_reply[1]
+        ttl = icmp_reply[2] if len(icmp_reply) > 2 else None
         if ping_active:
-            evidence.append("ICMP: resposta atual")
+            evidence.append(f"ICMP: resposta atual (TTL {ttl})" if ttl else "ICMP: resposta atual")
             publish_presence()
         ports = probe("tcp", resolver.scan_ports, ip, ports=options.port_profile.tcp_mapping(), cancel_event=cancelled)
         if ports:
@@ -183,6 +186,7 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
         # A display name can be a Web title/model/banner, not a hostname.
         name=snmp_name,
         vendor=vendor,
+        ttl=ttl,
     )
     if cancelled.is_set():
         raise ScanCancelled()
@@ -191,6 +195,7 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
         "latencia": (f"{latency:g} ms" if isinstance(latency, (float, int))
                      else latency or "Não medida"),
         "latencia_ms": latency if isinstance(latency, (float, int)) else None,
+        "ttl": ttl, "so_estimado": estimate_os_from_ttl(ttl),
         "mac": mac or "Desconhecido", "origem_mac": mac_source,
         "portas": " · ".join(ports) or (("Nenhuma porta TCP padrão respondeu" if options.port_profile.id == "standard"
                                         else "Nenhuma porta TCP do perfil respondeu") if "tcp" in completed_probes else "Consulta TCP incompleta"),

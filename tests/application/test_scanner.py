@@ -60,10 +60,14 @@ class ScannerTests(unittest.TestCase):
         self.assertIsNone(device["latencia_ms"])
 
     def test_ping_rtt_is_used_instead_of_wall_clock(self):
-        self.mocks["ping_measurement"].return_value = (True, 3.5)
+        self.mocks["ping_measurement"].return_value = (True, 3.5, 128)
         device = scan_device("192.0.2.8", self.options, Event(), {})
         self.assertEqual(device["latencia_ms"], 3.5)
         self.assertEqual(device["latencia"], "3.5 ms")
+        self.assertEqual(device["ttl"], 128)
+        self.assertEqual(device["so_estimado"], "Windows (TTL 128)")
+        self.assertEqual(device["tipo"], "Estação")
+        self.assertIn("ICMP: resposta atual (TTL 128)", device["evidencias"])
 
     def test_submillisecond_ping_is_preserved_as_bound(self):
         self.mocks["ping_measurement"].return_value = (True, "< 1 ms")

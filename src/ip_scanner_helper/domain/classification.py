@@ -114,9 +114,20 @@ def _resolve(evidence):
     return categories[0], "Alta" if strongest == 2 else "Média", reasons
 
 
+def estimate_os_from_ttl(ttl):
+    """Estimate the TCP/IP stack family from an IPv4 ICMP Echo Reply TTL."""
+    if isinstance(ttl, bool) or not isinstance(ttl, int) or not 1 <= ttl <= 255:
+        return "Não disponível"
+    if ttl <= 64:
+        return f"Linux / Embarcado (TTL {ttl})"
+    if ttl <= 128:
+        return f"Windows (TTL {ttl})"
+    return f"Rede / Cisco (TTL {ttl})"
+
+
 def classify_device(description, ports, pjl=None, onvif=None, sip=None, *,
                     ssh=None, web=None, ftp=None, ssdp=None, netbios=None,
-                    dns=None, rdp=None, ssl_cn=None, name=None, vendor=None):
+                    dns=None, rdp=None, ssl_cn=None, name=None, vendor=None, ttl=None):
     """Return category, qualitative confidence and the actual winning evidence."""
     evidence = []
     ports = set(ports or ())
@@ -192,12 +203,21 @@ def classify_device(description, ports, pjl=None, onvif=None, sip=None, *,
     if any(token in vendor_lower for token in ("hyper-v", "vmware", "proxmox")) and (ports & {22, 80, 443, 8080, 8443}):
         return "Servidor", "Média", "Máquina virtual com serviços de rede ativos"
 
-    # Level 4: Vendor / OUI hardware profile fallback when ports are closed or generic.
+    # Level 4: Vendor / OUI hardware profile and ICMP TTL stack fallback when ports are closed or generic.
+    os_hint = estimate_os_from_ttl(ttl)
     if vendor_lower and vendor_lower not in ("desconhecido", "fabricante não mapeado"):
         for category, tokens in VENDOR_FALLBACK_RULES:
             matched = next((token for token in tokens if token in vendor_lower), None)
             if matched:
-                return category, "Baixa", f'Perfil de fabricante "{vendor}" ({category})'
+                suffix = f" · {os_hint}" if os_hint != "Não disponível" else ""
+                return category, "Baixa", f'Perfil de fabricante "{vendor}" ({category}){suffix}'
+
+    if os_hint != "Não disponível":
+        if 129 <= ttl <= 255:
+            return "Roteador / Firewall", "Baixa", f"Estimativa por pilha TCP/IP: {os_hint}"
+        if 65 <= ttl <= 128:
+            return "Estação", "Baixa", f"Estimativa por pilha TCP/IP: {os_hint}"
+        return UNKNOWN, "Baixa", f"Pilha {os_hint}; evidências insuficientes para definir função"
 
     if ports:
         return UNKNOWN, "Baixa", "Portas TCP abertas não confirmam o tipo ou a função do equipamento"

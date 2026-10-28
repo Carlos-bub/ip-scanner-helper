@@ -344,7 +344,7 @@ ApplicationWindow {
                         ColumnLayout {
                             width: parent.width; spacing: 12
                             Repeater {
-                                model: root.detailTab === 0 ? [{k:"ip",l:"Endereço IP"},{k:"tipo",l:"Categoria"},{k:"confianca",l:"Confiança da categoria"},{k:"mac",l:"Endereço MAC"},{k:"fabricante",l:"Fabricante"},{k:"origem_mac",l:"Origem do MAC"}]
+                                model: root.detailTab === 0 ? [{k:"ip",l:"Endereço IP"},{k:"tipo",l:"Categoria"},{k:"confianca",l:"Confiança da categoria"},{k:"so_estimado",l:"SO estimado (TTL)"},{k:"mac",l:"Endereço MAC"},{k:"fabricante",l:"Fabricante"},{k:"origem_mac",l:"Origem do MAC"}]
                                     : root.detailTab === 1 ? [{k:"portas",l:"Serviços TCP"},{k:"latencia",l:"Latência ICMP"},{k:"web_title",l:"Título da página"},{k:"ssl_cn",l:"Certificado"}]
                                     : [{k:"origem",l:"Origem do nome"},{k:"identityNote",l:"Sobre a identificação"},{k:"evidencia_categoria",l:"Evidência da categoria"},{k:"evidenciasTexto",l:"Respostas recebidas"},{k:"dns_ptr",l:"DNS reverso"},{k:"netbios_name",l:"NetBIOS"},{k:"snmp_descr",l:"Descrição SNMP"}]
                                 delegate: InfoField { required property var modelData; Layout.fillWidth: true; label: modelData.l; value: String(root.state.selected[modelData.k] || "Não disponível"); mono: modelData.k === "ip" || modelData.k === "mac" }

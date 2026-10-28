@@ -584,18 +584,30 @@ class NetworkResolver:
         return tabela_arp
 
     @staticmethod
-    def ping_measurement(ip, timeout=DEFAULT_TIMEOUTS.icmp, *, context=None):
-        """Return presence and the RTT reported by ping, never process startup time."""
+    def ping_measurement(ip, timeout=DEFAULT_TIMEOUTS.icmp, *, context=None, include_ttl=False):
+        """Return presence and the RTT reported by ping (plus optional TTL), never process startup time."""
         context = context if context is not None else ProbeContext.standalone(timeout + 1)
         if os.name == "nt":
             try:
-                return ping_ipv4(ip, timeout_ms=max(1, min(30000, math.ceil(context.timeout(timeout) * 1000))))
+                kwargs = {"timeout_ms": max(1, min(30000, math.ceil(context.timeout(timeout) * 1000)))}
+                if include_ttl:
+                    kwargs["include_ttl"] = True
+                result = ping_ipv4(ip, **kwargs)
+                if include_ttl and len(result) == 2:
+                    return result[0], result[1], None
+                return result
             except OSError:
                 logger.debug("ICMP nativo indisponível; usando ping CLI", exc_info=True)
-        return NetworkResolver.ping_measurement_cli(ip, timeout=timeout, context=context)
+        kwargs = {"timeout": timeout, "context": context}
+        if include_ttl:
+            kwargs["include_ttl"] = True
+        result = NetworkResolver.ping_measurement_cli(ip, **kwargs)
+        if include_ttl and len(result) == 2:
+            return result[0], result[1], None
+        return result
 
     @staticmethod
-    def ping_measurement_cli(ip, timeout=DEFAULT_TIMEOUTS.icmp, *, context=None):
+    def ping_measurement_cli(ip, timeout=DEFAULT_TIMEOUTS.icmp, *, context=None, include_ttl=False):
         """Bounded compatibility fallback for unavailable native ICMP APIs."""
         context = context if context is not None else ProbeContext.standalone(timeout + 1)
         millis = max(1, math.ceil(context.timeout(timeout) * 1000))
@@ -604,17 +616,22 @@ class NetworkResolver:
             result = subprocess.run(command, capture_output=True, timeout=context.timeout(timeout + 1),
                                     creationflags=0x08000000 if os.name == "nt" else 0)
             text = result.stdout.decode("latin1", errors="replace")
-            active = result.returncode == 0 and "ttl=" in text.lower()
+            ttl_match = re.search(r"ttl\s*=\s*(\d+)", text, re.I)
+            active = result.returncode == 0 and ttl_match is not None
             match = re.search(r"(?:time|tempo)\s*([=<])\s*(\d+(?:[.,]\d+)?)\s*ms", text, re.I)
             latency = None
-            if active and match:
-                latency = (f"< {match.group(2)} ms" if match.group(1) == "<"
-                           else float(match.group(2).replace(",", ".")))
-            return active, latency
+            ttl = None
+            if active:
+                raw_ttl = int(ttl_match.group(1))
+                ttl = raw_ttl if 1 <= raw_ttl <= 255 else None
+                if match:
+                    latency = (f"< {match.group(2)} ms" if match.group(1) == "<"
+                               else float(match.group(2).replace(",", ".")))
+            return (active, latency, ttl) if include_ttl else (active, latency)
         except (OSError, subprocess.TimeoutExpired):
             context.check()
             logger.debug("Ping indisponível: %s", ip, exc_info=True)
-            return False, None
+            return (False, None, None) if include_ttl else (False, None)
 
     @staticmethod
     def ping_silencioso(ip):

@@ -17,7 +17,7 @@ SCHEMA_VERSION = 1
 MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
 STATUSES = frozenset(("running", "completed", "cancelled", "failed", "interrupted"))
 DEVICE_FIELDS = frozenset((
-    "ip", "nome", "fabricante", "tipo", "latencia", "latencia_ms", "mac", "origem_mac", "portas",
+    "ip", "nome", "fabricante", "tipo", "latencia", "latencia_ms", "ttl", "so_estimado", "mac", "origem_mac", "portas",
     "perfil_portas", "portas_previstas_tcp", "origem", "confianca", "evidencia_categoria", "evidencias",
     "status", "coleta_completa", "motivo_coleta_incompleta", "sondas_incompletas", "visto_em",
     "snmp_descr", "ssl_cn", "web_title", "netbios_name", "dns_ptr", "switch_observations", "l2_observation", "l2_last_attempt",

@@ -25,6 +25,7 @@ from ip_scanner_helper.domain.inventory import (
     matches_device,
     sorted_devices,
 )
+from ip_scanner_helper.domain.classification import estimate_os_from_ttl
 from ip_scanner_helper.domain.topology import build_topology_graph
 from ip_scanner_helper.application.scan_service import ScanService
 from ip_scanner_helper.application.ports import DesktopServices, PreferencesStore, CredentialVault
@@ -222,6 +223,8 @@ class ScannerController(QObject):
         if device:
             label, note = identity_source(device)
             device.update(identitySource=label, identityNote=note)
+            if not device.get("so_estimado"):
+                device["so_estimado"] = estimate_os_from_ttl(device.get("ttl"))
             device["evidenciasTexto"] = "\n".join(map(str, device.get("evidencias", [])))
             device["actions"] = device_quick_actions(device)
         self._data.update(selectedIp=self._selected_ip, selected=device)

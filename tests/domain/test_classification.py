@@ -2,7 +2,7 @@
 
 import unittest
 
-from ip_scanner_helper.domain.classification import UNKNOWN, classify_device
+from ip_scanner_helper.domain.classification import UNKNOWN, classify_device, estimate_os_from_ttl
 
 
 class ClassificationTests(unittest.TestCase):
@@ -149,6 +149,31 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(result[:2], ("Servidor", "Alta"))
         self.assertIn("Descrição SNMP", result[2])
         self.assertIn("Título Web", result[2])
+
+    def test_ttl_os_estimation_and_firewall_fallback(self):
+        self.assertEqual(estimate_os_from_ttl(None), "Não disponível")
+        self.assertEqual(estimate_os_from_ttl(False), "Não disponível")
+        self.assertEqual(estimate_os_from_ttl(0), "Não disponível")
+        self.assertEqual(estimate_os_from_ttl(64), "Linux / Embarcado (TTL 64)")
+        self.assertEqual(estimate_os_from_ttl(128), "Windows (TTL 128)")
+        self.assertEqual(estimate_os_from_ttl(255), "Rede / Cisco (TTL 255)")
+
+        win_fw = classify_device(None, set(), ttl=128)
+        self.assertEqual(win_fw[:2], ("Estação", "Baixa"))
+        self.assertIn("Windows (TTL 128)", win_fw[2])
+
+        net_fw = classify_device(None, set(), ttl=255)
+        self.assertEqual(net_fw[:2], ("Roteador / Firewall", "Baixa"))
+        self.assertIn("Rede / Cisco (TTL 255)", net_fw[2])
+
+        linux_fw = classify_device(None, set(), ttl=64)
+        self.assertEqual(linux_fw[:2], (UNKNOWN, "Baixa"))
+        self.assertIn("Linux / Embarcado (TTL 64)", linux_fw[2])
+
+        vendor_ttl = classify_device(None, set(), vendor="Dell Inc.", ttl=127)
+        self.assertEqual(vendor_ttl[:2], ("Estação", "Baixa"))
+        self.assertIn("Dell Inc.", vendor_ttl[2])
+        self.assertIn("Windows (TTL 127)", vendor_ttl[2])
 
 
 if __name__ == "__main__":
