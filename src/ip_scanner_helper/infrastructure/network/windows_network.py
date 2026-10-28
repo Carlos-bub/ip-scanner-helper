@@ -16,6 +16,12 @@ class EchoReplyHeader(ctypes.Structure):
                 ("reserved", ctypes.c_uint16)]
 
 
+class IpNetRow(ctypes.Structure):
+    _fields_ = [("index", ctypes.c_uint32), ("phys_len", ctypes.c_uint32),
+                ("phys", ctypes.c_ubyte * 8), ("addr", ctypes.c_uint32),
+                ("kind", ctypes.c_uint32)]
+
+
 @lru_cache(maxsize=1)
 def _icmp_api():
     if os.name != "nt":
@@ -30,6 +36,55 @@ def _icmp_api():
                                 ctypes.c_uint32, ctypes.c_uint32]
     api.IcmpSendEcho.restype = ctypes.c_uint32
     return api
+
+
+@lru_cache(maxsize=1)
+def _arp_table_api():
+    if os.name != "nt":
+        raise OSError("Windows ARP table API is unavailable")
+    api = ctypes.WinDLL("iphlpapi.dll", use_last_error=True)
+    api.GetIpNetTable.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.c_int32]
+    api.GetIpNetTable.restype = ctypes.c_uint32
+    return api
+
+
+def get_ipv4_arp_table():
+    """Read valid unicast IPv4 ARP cache entries via GetIpNetTable without spawning arp.exe."""
+    api = _arp_table_api()
+    size = ctypes.c_uint32(16384)
+    for _ in range(3):
+        if not 0 < size.value <= 16 * 1024 * 1024:
+            raise OSError("Invalid Windows ARP table buffer size")
+        buffer = ctypes.create_string_buffer(size.value)
+        status = api.GetIpNetTable(buffer, ctypes.byref(size), 1)
+        if status == 122:  # ERROR_INSUFFICIENT_BUFFER
+            continue
+        if status in (232, 1168):  # ERROR_NO_DATA / ERROR_NOT_FOUND
+            return {}
+        if status != 0:
+            raise OSError(status, "GetIpNetTable failed")
+        header_size = ctypes.sizeof(ctypes.c_uint32)
+        if len(buffer) < header_size:
+            raise OSError("Truncated Windows ARP table header")
+        count = ctypes.c_uint32.from_buffer(buffer).value
+        required = header_size + count * ctypes.sizeof(IpNetRow)
+        if count > 65536 or len(buffer) < required:
+            raise OSError("Invalid Windows ARP table entry count")
+        entries = {}
+        for row in (IpNetRow * count).from_buffer(buffer, header_size):
+            if row.kind not in (3, 4) or row.phys_len != 6:
+                continue
+            mac_bytes = bytes(row.phys[:6])
+            if not any(mac_bytes) or (mac_bytes[0] & 1):
+                continue
+            ip = IPv4Address(struct.pack("<I", row.addr))
+            if ip.is_unspecified or ip.is_loopback or ip.is_multicast:
+                continue
+            ip_str = str(ip)
+            if ip_str not in entries or row.kind == 3:
+                entries[ip_str] = ":".join(f"{b:02X}" for b in mac_bytes)
+        return entries
+    raise OSError("ARP table kept growing during enumeration")
 
 
 def ping_ipv4(ip, timeout_ms=500):

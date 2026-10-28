@@ -30,7 +30,12 @@ class TargetsTests(unittest.TestCase):
 
 class OuiTests(unittest.TestCase):
     def test_unknown_prefix_is_not_approximated(self):
-        self.assertEqual(identificar_fabricante_e_tipo("00:03:00:00:00:01")[0], "Fabricante Não Mapeado")
+        self.assertEqual(identificar_fabricante_e_tipo("FC:FF:FF:00:00:01")[0], "Fabricante Não Mapeado")
+
+    def test_master_oui_resolves_mal_mam_and_mas_prefixes(self):
+        self.assertEqual(identificar_fabricante_e_tipo("88:25:10:00:00:01")[0], "HPE Aruba Networking")
+        self.assertEqual(identificar_fabricante_e_tipo("48:51:CF:00:00:01")[0], "Intelbras")
+        self.assertEqual(identificar_fabricante_e_tipo("B4:C0:C3:00:00:01")[0], "TP-Link")
 
     def test_private_mac_is_not_a_smartphone(self):
         vendor, category = identificar_fabricante_e_tipo("02:00:00:00:00:01")

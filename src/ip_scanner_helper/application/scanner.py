@@ -179,6 +179,7 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
     kind, confidence, reason = classify_device(
         snmp_descr, port_numbers, pjl, onvif, sip,
         ssh=ssh, web=web, ftp=ftp, ssdp=ssdp, netbios=netbios, dns=dns,
+        rdp=rdp, ssl_cn=ssl_cn,
         # A display name can be a Web title/model/banner, not a hostname.
         name=snmp_name,
         vendor=vendor,

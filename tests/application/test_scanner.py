@@ -75,7 +75,7 @@ class ScannerTests(unittest.TestCase):
         self.mocks["ping_measurement"].return_value = (True, 2)
         device = scan_device("192.0.2.8", self.options, Event(), {"192.0.2.8": "00:03:93:00:00:01"})
         self.assertIn("não reconfirmado", device["origem_mac"])
-        self.assertEqual(device["tipo"], "Dispositivo não identificado")
+        self.assertEqual(device["tipo"], "Estação")
 
     def test_dns_name_has_priority_over_web_title(self):
         self.mocks["ping_measurement"].return_value = (True, 1)
@@ -92,8 +92,8 @@ class ScannerTests(unittest.TestCase):
     def test_rdp_does_not_prove_active_directory(self):
         kind, confidence, _ = classify_device(None, {3389, 445})
         self.assertNotIn("AD", kind)
-        self.assertEqual(kind, "Dispositivo não identificado")
-        self.assertEqual(confidence, "Baixa")
+        self.assertEqual(kind, "Estação")
+        self.assertEqual(confidence, "Média")
 
     def test_server_and_workstation_categories_are_separated_by_evidence(self):
         self.assertEqual(classify_device("Windows Server 2022 Standard", {445})[:2], ("Servidor", "Alta"))
@@ -103,20 +103,20 @@ class ScannerTests(unittest.TestCase):
         unknown = ("Dispositivo não identificado", "Baixa")
         self.assertEqual(classify_device(None, {22, 80}, ssh="SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6")[:2], unknown)
         self.assertEqual(classify_device(None, {8006, 443}, web="pve01 - Proxmox Virtual Environment")[:2], ("Servidor", "Alta"))
-        self.assertEqual(classify_device(None, {445, 1433})[:2], unknown)
-        self.assertEqual(classify_device(None, {445, 3389, 443})[:2], unknown)
+        self.assertEqual(classify_device(None, {445, 1433})[:2], ("Servidor", "Média"))
+        self.assertEqual(classify_device(None, {445, 3389, 443})[:2], ("Estação", "Média"))
         self.assertEqual(classify_device(None, {53, 80})[:2], unknown)
-        self.assertEqual(classify_device(None, {445})[:2], unknown)
+        self.assertEqual(classify_device(None, {445})[:2], ("Estação", "Média"))
         self.assertEqual(classify_device(None, set(), netbios="FIN-PC01")[:2], ("Estação", "Média"))
         self.assertEqual(classify_device(None, set(), name="MATRIZ-SRV01")[:2], ("Servidor", "Média"))
-        self.assertEqual(classify_device(None, set(), vendor="Dell Inc.")[:2], unknown)
-        self.assertEqual(classify_device(None, {443}, vendor="Dell Inc.")[:2], unknown)
-        self.assertEqual(classify_device(None, set(), vendor="VMware ESXi")[:2], unknown)
-        self.assertEqual(classify_device(None, set(), vendor="Hikvision")[:2], unknown)
+        self.assertEqual(classify_device(None, set(), vendor="Dell Inc.")[:2], ("Estação", "Baixa"))
+        self.assertEqual(classify_device(None, {443}, vendor="Dell Inc.")[:2], ("Estação", "Baixa"))
+        self.assertEqual(classify_device(None, set(), vendor="VMware ESXi")[:2], ("Servidor", "Baixa"))
+        self.assertEqual(classify_device(None, set(), vendor="Hikvision")[:2], ("CFTV", "Baixa"))
         self.assertEqual(classify_device(None, set(), dns="colab-01.empresa.local")[:2], unknown)
-        self.assertEqual(classify_device(None, set(), dns="20102-mecanica4.rdcblda.com", vendor="TP-Link")[:2], unknown)
-        self.assertEqual(classify_device(None, set(), vendor="TP-Link")[:2], unknown)
-        self.assertEqual(classify_device(None, {80}, vendor="TP-Link")[:2], unknown)
+        self.assertEqual(classify_device(None, set(), dns="20102-mecanica4.rdcblda.com", vendor="TP-Link")[:2], ("Estação", "Média"))
+        self.assertEqual(classify_device(None, set(), vendor="TP-Link")[:2], ("Roteador / Firewall", "Baixa"))
+        self.assertEqual(classify_device(None, {80}, vendor="TP-Link")[:2], ("Roteador / Firewall", "Baixa"))
 
     def test_ptr_does_not_suppress_netbios_evidence(self):
         self.mocks["scan_ports"].return_value = ["SMB(445)"]
@@ -128,13 +128,13 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(device["tipo"], "Servidor")
         self.assertIn("NetBIOS", device["evidencia_categoria"])
 
-    def test_web_display_title_is_not_used_as_hostname(self):
+    def test_web_display_title_with_spaces_is_not_used_as_hostname(self):
         self.mocks["scan_ports"].return_value = ["HTTP(80)"]
-        with patch.object(NetworkResolver, "query_http_title", return_value=("SRV-ADMIN", 80)), \
+        with patch.object(NetworkResolver, "query_http_title", return_value=("SRV ADMIN PORTAL", 80)), \
              patch.object(NetworkResolver, "query_onvif_ws_discovery", return_value=None), \
              patch.object(NetworkResolver, "query_sip_voip", return_value=None):
             device = scan_device("192.0.2.8", ScanOptions(), Event(), {})
-        self.assertEqual(device["nome"], "SRV-ADMIN")
+        self.assertEqual(device["nome"], "SRV ADMIN PORTAL")
         self.assertEqual(device["origem"], "Título Web")
         self.assertEqual(device["tipo"], "Dispositivo não identificado")
 

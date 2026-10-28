@@ -1087,14 +1087,46 @@ OUI_DATABASE = {
 }
 
 
+from contextlib import closing
+from functools import lru_cache
+import json
+from pathlib import Path
+import re
+import sqlite3
+
+
+@lru_cache(maxsize=1)
+def _load_master_oui():
+    resources = Path(__file__).resolve().parents[1] / "resources"
+    json_path = resources / "master_oui.json"
+    if json_path.is_file():
+        try:
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (OSError, ValueError):
+            pass
+    db_path = resources / "master_oui.db"
+    if db_path.is_file():
+        try:
+            with closing(sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)) as conn:
+                return dict(
+                    conn.execute(
+                        "SELECT UPPER(oui), manufacturer FROM oui_registry "
+                        "WHERE oui IS NOT NULL AND manufacturer IS NOT NULL"
+                    ).fetchall()
+                )
+        except (OSError, sqlite3.Error):
+            pass
+    return {}
+
+
 def identificar_fabricante_e_tipo(mac):
-    """Exact curated OUI lookup. A MAC alone does not establish a device category.
+    """Exact OUI lookup across MA-S (36-bit), MA-M (28-bit) and MA-L (24-bit) registries.
 
-    Conflicting prefixes were removed from the legacy table, pending an IEEE audit.
-    Locally administered addresses include VMs and private Wi-Fi addresses alike.
+    A MAC alone does not establish a device category. Locally administered
+    addresses include VMs and private Wi-Fi addresses alike.
     """
-    import re
-
     if not mac or mac == "Desconhecido":
         return "Desconhecido", "Dispositivo não identificado"
     clean = mac.upper().replace("-", ":")
@@ -1105,6 +1137,14 @@ def identificar_fabricante_e_tipo(mac):
         return "Endereço MAC inválido para host", "Dispositivo não identificado"
     if first & 2:
         return "MAC local / privado (fabricante indeterminado)", "Dispositivo não identificado"
-    if clean[:8] in OUI_DATABASE:
-        return OUI_DATABASE[clean[:8]], "Dispositivo não identificado"
+    master = _load_master_oui()
+    for length in (13, 10):
+        prefix = clean[:length]
+        if prefix in master:
+            return master[prefix], "Dispositivo não identificado"
+    prefix_24 = clean[:8]
+    if prefix_24 in OUI_DATABASE:
+        return OUI_DATABASE[prefix_24], "Dispositivo não identificado"
+    if prefix_24 in master:
+        return master[prefix_24], "Dispositivo não identificado"
     return "Fabricante Não Mapeado", "Dispositivo não identificado"

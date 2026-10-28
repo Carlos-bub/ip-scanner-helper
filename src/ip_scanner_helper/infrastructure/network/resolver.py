@@ -23,7 +23,7 @@ from ip_scanner_helper.infrastructure.network.certificates import certificate_na
 from ip_scanner_helper.application.errors import ProbeTimeout
 from ip_scanner_helper.application.timing import DEFAULT_TIMEOUTS, ProbeContext, operation_context
 from ip_scanner_helper.infrastructure.network.tcp_probe import scan_tcp_ports
-from ip_scanner_helper.infrastructure.network.windows_network import ping_ipv4
+from ip_scanner_helper.infrastructure.network.windows_network import get_ipv4_arp_table, ping_ipv4
 from ip_scanner_helper.infrastructure.network.windows_dns import query_ptr
 
 from ip_scanner_helper.infrastructure.network.snmp import (encode_oid as encode_oid_value, encode_tlv, build_request, query, SnmpError)
@@ -539,33 +539,47 @@ class NetworkResolver:
 
     @staticmethod
     def carregar_arp_cache():
-        """Lê o cache ARP do Windows antecipadamente sem abrir janelas de console."""
+        """Lê o cache ARP do Windows via GetIpNetTable com fallback CLI compatível."""
+        if os.name == "nt":
+            try:
+                return get_ipv4_arp_table()
+            except OSError:
+                logger.debug("GetIpNetTable indisponível; usando arp CLI", exc_info=True)
+        return NetworkResolver.carregar_arp_cache_cli()
+
+    @staticmethod
+    def carregar_arp_cache_cli():
+        """Fallback compatível via arp -a quando a API nativa não estiver disponível."""
         tabela_arp = {}
+        proc = None
         try:
-            si = subprocess.STARTUPINFO()
-            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            si.wShowWindow = 0
+            si = None
+            if os.name == "nt":
+                si = subprocess.STARTUPINFO()
+                si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                si.wShowWindow = 0
             proc = subprocess.Popen(
                 ["arp", "-a"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                creationflags=0x08000000,
+                creationflags=0x08000000 if os.name == "nt" else 0,
                 startupinfo=si
             )
             saida, _ = proc.communicate(timeout=3)
-            linhas = saida.splitlines()
-            for l in linhas:
-                m = re.search(r'(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F\-]{17})', l)
+            for l in saida.splitlines():
+                m = re.search(r'(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F:\-]{17})', l)
                 if m:
                     ip_achado = m.group(1)
                     mac_achado = m.group(2).upper().replace("-", ":")
-                    tabela_arp[ip_achado] = mac_achado
+                    if mac_achado != "00:00:00:00:00:00" and not (int(mac_achado[:2], 16) & 1):
+                        tabela_arp[ip_achado] = mac_achado
         except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.communicate()
+            if proc is not None:
+                proc.kill()
+                proc.communicate()
             logger.debug("Timeout ao ler cache ARP")
-        except OSError:
+        except (OSError, ValueError):
             logger.debug("Cache ARP indisponível", exc_info=True)
         return tabela_arp
 

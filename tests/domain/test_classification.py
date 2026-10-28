@@ -33,7 +33,7 @@ class ClassificationTests(unittest.TestCase):
 
     def test_short_signatures_require_word_boundaries(self):
         self.assertEqual(classify_device("Windows 11 Pro pilot workstation", {445})[:2], ("Estação", "Alta"))
-        for text in ("pilot dashboard", "switching application", "axis analytics", "TP-Link", "UniFi"):
+        for text in ("pilot dashboard", "switching application", "axis analytics", "TP-Link"):
             with self.subTest(text=text):
                 self.assertEqual(classify_device(None, {80}, web=text)[0], UNKNOWN)
 
@@ -75,16 +75,19 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(result[:2], ("Servidor", "Alta"))
         self.assertIn('Título Web: assinatura "proxmox"', result[2])
 
-    def test_generic_hostname_prefixes_and_asset_numbers_do_not_set_category(self):
+    def test_generic_hostname_prefixes_do_not_set_category(self):
         for hostname in ("administracao-01", "apple-01", "admin", "camera-ready", "switching-lab",
-                         "colab-01.empresa.local", "20102-mecanica4.rdcblda.com"):
+                         "colab-01.empresa.local"):
             with self.subTest(hostname=hostname):
                 self.assertEqual(classify_device(None, set(), name=hostname)[0], UNKNOWN)
 
     def test_structured_hostname_conventions_preserved(self):
-        for hostname, category in (("FIN-PC01", "Estação"), ("MATRIZ-SRV01", "Servidor"),
-                                   ("SRV-ARQUIVOS", "Servidor"), ("DC01", "Servidor"),
-                                   ("AP-01", "Access Point / Wi-Fi"), ("SW24", "Switch"),
+        for hostname, category in (("FIN-PC01", "Estação"), ("20102-mecanica4.rdcblda.com", "Estação"),
+                                   ("MATRIZ-SRV01", "Servidor"), ("SRV-ARQUIVOS", "Servidor"),
+                                   ("20501-SERVSM", "Servidor"), ("idrac-35WKVG2", "Servidor"),
+                                   ("NASBACKUP", "Servidor"), ("DC01", "Servidor"),
+                                   ("AP-01", "Access Point / Wi-Fi"), ("omadaeap.net", "Access Point / Wi-Fi"),
+                                   ("SW24", "Switch"), ("SW-REF20501", "Switch"),
                                    ("CAM-01", "CFTV"), ("BRN001122aabbcc", "Impressora")):
             with self.subTest(hostname=hostname):
                 self.assertEqual(classify_device(None, set(), name=hostname)[:2], (category, "Média"))
@@ -96,18 +99,30 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(classify_device(None, set(), dns="host.server.example")[0], UNKNOWN)
         self.assertEqual(classify_device(None, set(), name="SRV example")[0], UNKNOWN)
 
-    def test_oui_alone_does_not_prove_role(self):
-        for vendor in ("Dell Inc.", "VMware Inc.", "VMware ESXi", "Intel Corporate", "HP Enterprise",
-                       "TP-Link", "Hikvision", "Samsung Electronics"):
+    def test_vendor_fallback_profiles_when_no_stronger_evidence_exists(self):
+        cases = (
+            ("Dell Inc.", "Estação"),
+            ("VMware ESXi", "Servidor"),
+            ("Intel Corporate", "Estação"),
+            ("HP ProCurve", "Switch"),
+            ("HPE Aruba Networking", "Access Point / Wi-Fi"),
+            ("TP-Link", "Roteador / Firewall"),
+            ("Hikvision", "CFTV"),
+            ("Samsung Electronics", "IoT / Smart TV"),
+        )
+        for vendor, expected in cases:
             with self.subTest(vendor=vendor):
-                self.assertEqual(classify_device(None, set(), vendor=vendor)[:2], (UNKNOWN, "Baixa"))
+                self.assertEqual(classify_device(None, set(), vendor=vendor)[:2], (expected, "Baixa"))
 
-    def test_open_ports_never_prove_device_role(self):
-        for ports in ({445}, {3389, 445}, {445, 443}, {53, 80}, {22, 80},
-                      {443}, {445, 1433}, {631}, {8000}, {554}, {5060}):
-            for vendor in (None, "Desconhecido", "Dell Inc.", "TP-Link"):
-                with self.subTest(ports=ports, vendor=vendor):
-                    self.assertEqual(classify_device(None, ports, vendor=vendor)[:2], (UNKNOWN, "Baixa"))
+    def test_service_ports_beat_adapter_vendor_fallback(self):
+        self.assertEqual(classify_device(None, {445}, vendor="TP-Link")[:2], ("Estação", "Média"))
+        self.assertEqual(classify_device(None, {3389, 445}, vendor="Dell Inc.")[:2], ("Estação", "Média"))
+        self.assertEqual(classify_device(None, {445}, vendor="Asustor Inc.")[:2], ("Servidor", "Média"))
+        self.assertEqual(classify_device(None, {445, 1433})[:2], ("Servidor", "Média"))
+        self.assertEqual(classify_device(None, {515})[:2], ("Impressora", "Média"))
+        self.assertEqual(classify_device(None, {554})[:2], ("CFTV", "Média"))
+        self.assertEqual(classify_device(None, {5060})[:2], ("Telefonia IP", "Média"))
+        self.assertEqual(classify_device(None, {80})[:2], (UNKNOWN, "Baixa"))
 
     def test_services_do_not_change_explicit_hostname_role(self):
         result = classify_device(None, {445, 443, 1433}, name="PC-LAB", ssh="OpenSSH Ubuntu")
