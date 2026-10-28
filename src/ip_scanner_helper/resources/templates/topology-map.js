@@ -135,9 +135,8 @@
   function renderChildren() {
     const all = childrenOf(activeSwitch || ''), term = fold(document.getElementById('childSearch').value.trim());
     const filtered = all.filter(id => {const node = byId.get(id); return fold(`${node.nome} ${node.ip} ${node.tipo}`).includes(term);});
-    childPage = Math.min(childPage, Math.max(0, Math.ceil(filtered.length / 24) - 1));
     const list = document.getElementById('childrenList'); list.replaceChildren();
-    for (const id of filtered.slice(childPage * 24, (childPage + 1) * 24)) {
+    for (const id of filtered) {
       const node = byId.get(id), row = document.createElement('button'); row.className = 'child-row'; row.dataset.childId = id;
       const name = document.createElement('strong'); name.textContent = node.nome;
       const detail = document.createElement('span'); detail.textContent = `${node.ip} · ${node.tipo}`;
@@ -148,19 +147,15 @@
     const counts = new Map();
     for (const id of all) {const node = byId.get(id); counts.set(node.tipo, (counts.get(node.tipo) || 0) + 1);}
     document.getElementById('childCounts').textContent = [...counts].map(([kind, count]) => `${kind}: ${count}`).join(' · ');
-    document.getElementById('childrenPageLabel').textContent = filtered.length ? `${childPage * 24 + 1}–${Math.min(filtered.length, (childPage + 1) * 24)} de ${filtered.length}` : '0 dispositivos';
-    document.getElementById('previousChildren').disabled = childPage === 0;
-    document.getElementById('nextChildren').disabled = (childPage + 1) * 24 >= filtered.length;
+    const pagination = document.querySelector('.child-pagination');
+    if (pagination) pagination.hidden = true;
   }
   function visibleGroups(matches) {
-    const size = pageSize;
     return graph.groupings[grouping.value].map(group => {
       const members = group.member_ids.filter(id => matches.has(id));
-      const count = Math.ceil(members.length / size);
-      const page = Math.min(pages.get(group.id) || 0, Math.max(0, count - 1));
-      return {...group, matching_ids: members, page, pageCount: count, pageSize: size,
+      return {...group, matching_ids: members, page: 0, pageCount: 1, pageSize: members.length,
         open: expanded.has(group.id) || !!search.value.trim(),
-        visible_ids: members.slice(page * size, (page + 1) * size)};
+        visible_ids: members};
     }).filter(group => group.matching_ids.length);
   }
   function showDetails(id, focusKey) {
@@ -190,25 +185,33 @@
     document.getElementById('evidencePanel').hidden = isSwitch;
     document.getElementById('backToSwitch').hidden = isSwitch || !activeSwitch;
     if (isSwitch) {
-      activeSwitch = id; childPage = 0; document.getElementById('childSearch').value = ''; expandedSwitches.add(id);
+      activeSwitch = id; childPage = 0; document.getElementById('childSearch').value = '';
+      expandedSwitches.clear(); expandedSwitches.add(id);
       renderChildren();
       document.getElementById('detailSubtitle').textContent = `${node.ip} · ${childrenOf(id).length} dispositivos ${graph.example ? 'no exemplo' : 'observados'}`;
-      const eligible = [...graph.nodes.filter(item => item.category === 'servers').map(item => item.id), ...eligibleSwitches()];
-      const index = eligible.indexOf(id); if (index >= 0) groupsPage = Math.floor(index / 12);
     }
     render(false, focusKey); updateNavigation();
-    if (isSwitch && view.value === 'tree') focusSwitch(id);
+    focusSwitch(id);
+  }
+  function isRelatedNode(nodeId) {
+    if (!selected || nodeId === selected) return true;
+    return links.some(edge => (edge.from === selected && edge.to === nodeId) || (edge.to === selected && edge.from === nodeId));
   }
   function drawCard(groupElement, group, card) {
     const node = byId.get(card.id), key = `node:${group.id}:${node.id}`;
     const item = button(key, `${node.nome}, ${node.ip}, ${node.tipo}`, () => showDetails(node.id, key),
-      {class: 'device', 'data-node-id': node.id});
+      {class: 'device', 'data-node-id': node.id, opacity: isRelatedNode(node.id) ? 1 : .25});
     item.append(element('rect', {x: card.x, y: card.y, width: card.width, height: card.height, rx: 6,
-      fill: selected === node.id ? '#edf5f1' : '#fff', stroke: selected === node.id ? '#316c5a' : '#dce3e8'}));
+      fill: selected === node.id ? '#edf5f1' : '#fff', stroke: selected === node.id ? '#316c5a' : '#dce3e8',
+      'stroke-width': selected === node.id ? 2 : 1}));
     item.append(icon(node.icon, card.x + 10, card.y + 16, node.color, 20));
-    item.append(clippedText(card.x + 39, card.y + 22, shorten(node.nome, card.width - 49, 6.8), card.width-49, {'font-weight': 600, 'font-size': 12}));
-    item.append(text(card.x + 39, card.y + 40, node.ip + (node.is_gateway ? ' · GW' : ''), {'font-size': 11, fill: '#697888'}));
-    item.append(element('title', {}, `${node.nome}\n${node.ip}\n${node.tipo}\nConfiança da categoria: ${node.confianca}`));
+    item.append(clippedText(card.x + 39, card.y + 20, shorten(node.nome, card.width - 49, 6.8), card.width-49, {'font-weight': 600, 'font-size': 12}));
+    const latBadge = node.latencia && node.latencia !== 'Não disponível' ? ` · ${node.latencia}` : '';
+    item.append(text(card.x + 39, card.y + 36, node.ip + (node.is_gateway ? ' · GW' : latBadge), {'font-size': 11, fill: '#697888'}));
+    if (node.fabricante && node.fabricante !== 'Não disponível') {
+      item.append(text(card.x + 39, card.y + 50, shorten(node.fabricante, card.width - 49, 6.2), {'font-size': 10, fill: '#7f8c9a'}));
+    }
+    item.append(element('title', {}, `${node.nome}\n${node.ip}\n${node.tipo}\nFabricante: ${node.fabricante || 'Não disponível'}\nLatência: ${node.latencia || 'Não disponível'}\nConfiança da categoria: ${node.confianca}`));
     const stateColors = {online: '#3b8a66', offline: '#a65d61', observed: '#3b8a66', partial: '#b48a47', unknown: '#8a97a4'};
     item.append(element('circle', {cx: card.x + card.width - 10, cy: card.y + 10, r: 3.5, fill: stateColors[node.state] || '#8a97a4'}));
     groupElement.append(item); addAnchor(node.id, {x: card.x + card.width / 2, y: card.y + card.height / 2,
@@ -221,8 +224,14 @@
     const key = `group:${group.id}`;
     const toggle = button(key, `${group.open ? 'Recolher' : 'Expandir'} ${group.title}, ${group.matching_ids.length} dispositivos`, () => {
       if (search.value.trim()) {document.getElementById('status').textContent = 'Limpe a busca para recolher os resultados.'; return;}
-      if (expanded.has(group.id)) expanded.delete(group.id); else expanded.add(group.id);
+      const wasOpen = expanded.has(group.id);
+      expanded.clear();
+      if (!wasOpen) expanded.add(group.id);
       render(false, key);
+      if (!wasOpen) {
+        const groupAnchor = anchors.get(`group:${group.id}`)?.[0];
+        if (groupAnchor) focusSwitch(`group:${group.id}`);
+      }
     }, {'aria-expanded': group.open, class: 'group-toggle'});
     toggle.append(element('rect', {x: x + 1, y: y + 1, width: width - 2, height: group.open ? 84 : height - 2, rx: 10, fill: '#fff'}));
     toggle.append(icon(group.icon, x + 18, y + 19, group.color, 24));
@@ -231,6 +240,7 @@
     toggle.append(text(x + 18, y + 59, `${group.matching_ids.length} dispositivos`, {'font-size': 12, fill: '#486459'}));
     toggle.append(text(x + 18, y + 82, shorten(group.subtitle, width - 36, 6), {'font-size': 11, fill: '#798592'}));
     toggle.append(element('title', {}, group.title + '\n' + group.subtitle)); container.append(toggle);
+    addAnchor(`group:${group.id}`, {x: x + width / 2, y: y + 42, group: group.id});
     if (group.open) {
       for (const id of group.context_ids) {
         const node = byId.get(id), contextKey = `context:${group.id}:${id}`;
@@ -239,17 +249,6 @@
         container.append(context); addAnchor(id, {x: x + width / 2, y: y + 100, group: group.id});
       }
       for (const card of placement.cards) drawCard(container, group, card);
-      const from = group.page * group.pageSize + 1, to = Math.min((group.page + 1) * group.pageSize, group.matching_ids.length);
-      container.append(text(x + 18, y + height - 20, `${from}–${to} de ${group.matching_ids.length}`, {'font-size': 11, fill: '#798592'}));
-      for (const [delta, label, dx] of [[-1, 'Anterior', 142], [1, 'Próxima', 76]]) {
-        if (group.page + delta < 0 || group.page + delta >= group.pageCount) continue;
-        const pageKey = `page:${group.id}:${delta}`;
-        const control = button(pageKey, `${label} página de ${group.title}`, () => {
-          pages.set(group.id, group.page + delta); render(false, key); // Stable keyboard focus after replacing the page.
-        }, {'data-page-group': group.id, 'data-delta': delta});
-        control.append(element('rect', {x: x + width - dx - 4, y: y + height - 38, width: 68, height: 29, rx: 4, fill: '#fff', stroke: '#dce3e8'}));
-        control.append(text(x + width - dx + 29, y + height - 19, label, {'text-anchor': 'middle', 'font-size': 11})); container.append(control);
-      }
     }
     scene.append(container);
   }
@@ -287,10 +286,7 @@
     if (view.value === 'mesh') scene.prepend(layer); else scene.append(layer);
   }
   function renderMesh(matches, reset, focusKey) {
-    const matched = graph.nodes.filter(node => matches.has(node.id));
-    const count = Math.ceil(matched.length / pageSize);
-    groupsPage = Math.min(groupsPage, Math.max(0, count - 1));
-    const nodes = matched.slice(groupsPage * pageSize, (groupsPage + 1) * pageSize);
+    const nodes = graph.nodes.filter(node => matches.has(node.id));
     const shown = new Set(nodes.map(node => node.id));
     let contexts = 0;
     for (const edge of links) {
@@ -304,11 +300,8 @@
     scene.append(layer); drawPaths();
     document.getElementById('summary').textContent = `${matches.size} de ${graph.nodes.length} dispositivos · ${nodes.length} visíveis na malha`;
     document.getElementById('empty').hidden = nodes.length > 0;
-    document.getElementById('groupPages').hidden = count <= 1;
-    document.getElementById('groupPageLabel').textContent = `${groupsPage * pageSize + 1}–${Math.min(matched.length, (groupsPage + 1) * pageSize)} de ${matched.length} dispositivos`;
-    document.getElementById('previousGroups').disabled = groupsPage === 0;
-    document.getElementById('nextGroups').disabled = groupsPage + 1 >= count;
-    document.getElementById('status').textContent = `${graph.example ? 'Malha do exemplo fictício' : 'Malha de caminhos e vizinhos'} · ${contexts} observadores de contexto. Até 12 resultados e 200 caminhos por página; evidências completas nos detalhes.`;
+    document.getElementById('groupPages').hidden = true;
+    document.getElementById('status').textContent = `${graph.example ? 'Malha do exemplo fictício' : 'Malha de caminhos e vizinhos'} · ${contexts} observadores de contexto.`;
     if (reset) fit(); else transform(); restoreFocus(focusKey);
   }
   function renderHierarchy(matches, reset, focusKey) {
@@ -322,9 +315,8 @@
       }
     }
     const principals = [...new Set([...servers, ...otherInfrastructure, ...switchIds.filter(id => relevant.has(id))])].filter(id => id !== gatewayId);
-    groupsPage = Math.min(groupsPage, Math.max(0, Math.ceil(principals.length / 12) - 1));
     const focused = activeSwitch && !panel.hidden && (switchSet.has(activeSwitch) || activeSwitch === '__unmapped__');
-    const page = focused ? (activeSwitch === '__unmapped__' ? [] : [activeSwitch]) : principals.slice(groupsPage * 12, (groupsPage + 1) * 12);
+    const page = focused ? (activeSwitch === '__unmapped__' ? [] : [activeSwitch]) : principals;
     const depth = new Map([[gatewayId, 0]]);
     if (graph.example) {
       const pending = [gatewayId];
@@ -333,33 +325,38 @@
       }
     }
     const items = focused ? [] : [{id: gatewayId, depth: 0, context: !byId.has(gatewayId)}];
-    for (const id of page) items.push({id, depth: focused ? 0 : graph.example ? depth.get(id) || 2 : servers.includes(id) ? 1 : 2, switch: switchSet.has(id)});
+    for (const id of page) items.push({id, depth: focused ? 0 : graph.example ? depth.get(id) || 2 : servers.includes(id) ? 1 : 2, parentId: focused ? '' : gatewayId, switch: switchSet.has(id)});
     const lastLevel = focused ? 0 : Math.max(2, ...items.map(item => item.depth));
     const present = new Set(items.map(item => item.id));
     for (const id of page.filter(item => switchSet.has(item))) {
       const children = childrenOf(id).filter(child => !filtered || matches.has(child));
       if (search.value.trim() && children.length) expandedSwitches.add(id);
       if (!expandedSwitches.has(id)) continue;
-      for (const child of children.slice(0, 12)) if (!present.has(child)) {
-        present.add(child); items.push({id: child, depth: lastLevel + 1});
+      for (const child of children) if (!present.has(child)) {
+        present.add(child); items.push({id: child, depth: lastLevel + 1, parentId: id});
       }
     }
     const unmapped = unmappedIds.filter(id => !filtered || matches.has(id));
     if (unmapped.length && (!focused || activeSwitch === '__unmapped__')) {
-      items.push({id: '__unmapped__', depth: lastLevel + 1, switch: true, grouping: true});
-      if (expandedSwitches.has('__unmapped__') || search.value.trim()) for (const id of unmapped.slice(0, 12)) items.push({id, depth: lastLevel + 2});
+      items.push({id: '__unmapped__', depth: lastLevel + 1, parentId: focused ? '' : gatewayId, switch: true, grouping: true});
+      if (expandedSwitches.has('__unmapped__') || search.value.trim()) for (const id of unmapped) items.push({id, depth: lastLevel + 2, parentId: '__unmapped__'});
     }
     layout = layoutTopologyTree(items, svg.clientWidth, {maxColumns: focused ? 4 : 6});
     for (const card of layout.cards) {
       const node = snapshotNode(card.id), key = `tree:${card.id}`;
       const control = button(key, `${node.nome}, ${node.ip}${card.switch ? ', expandir dispositivos' : ''}`, () => showDetails(card.id, key),
-        {class: byId.has(card.id) ? 'device tree-card' : 'context-node tree-card', 'data-node-id': card.id});
+        {class: byId.has(card.id) ? 'device tree-card' : 'context-node tree-card', 'data-node-id': card.id, opacity: isRelatedNode(card.id) ? 1 : .25});
       const selectedCard = selected === card.id;
       control.append(element('rect', {x: card.x, y: card.y, width: card.width, height: card.height, rx: 7,
-        fill: selectedCard ? '#edf5f1' : card.id === gatewayId ? '#f4f8f6' : '#fff', stroke: selectedCard ? '#316c5a' : '#d5dfe4'}));
+        fill: selectedCard ? '#edf5f1' : card.id === gatewayId ? '#f4f8f6' : '#fff', stroke: selectedCard ? '#316c5a' : '#d5dfe4',
+        'stroke-width': selectedCard ? 2 : 1}));
       control.append(icon(node.icon, card.x + 12, card.y + 15, node.color, 22));
-      control.append(clippedText(card.x + 42, card.y + 23, shorten(node.nome, card.width - 57, 6.7), card.width-57, {'font-size': 12, 'font-weight': 600}));
-      control.append(text(card.x + 42, card.y + 42, node.ip || 'Grupo lógico', {'font-size': 11, fill: '#6b7989'}));
+      control.append(clippedText(card.x + 42, card.y + 21, shorten(node.nome, card.width - 57, 6.7), card.width-57, {'font-size': 12, 'font-weight': 600}));
+      const latInfo = node.latencia && node.latencia !== 'Não disponível' ? ` · ${node.latencia}` : '';
+      control.append(text(card.x + 42, card.y + 38, (node.ip || 'Grupo lógico') + latInfo, {'font-size': 11, fill: '#6b7989'}));
+      if (!card.switch && node.fabricante && node.fabricante !== 'Não disponível') {
+        control.append(text(card.x + 42, card.y + 53, shorten(node.fabricante, card.width - 52, 6.2), {'font-size': 10, fill: '#7f8c9a'}));
+      }
       if (byId.has(card.id)) control.append(element('circle', {cx: card.x + card.width - 10, cy: card.y + 10, r: 3.5,
         fill: ({online:'#3b8a66',offline:'#a65d61',partial:'#b48a47',observed:'#3b8a66'})[node.state] || '#8a97a4'}));
       if (card.switch) {
@@ -376,8 +373,10 @@
     }
     if (document.getElementById('showPaths').checked) {
       const layer = element('g', {class:'tree-paths'});
+      const drawnPairs = new Set();
       for (const edge of links) {
         const a = anchors.get(edge.from)?.[0], b = anchors.get(edge.to)?.[0]; if (!a || !b) continue;
+        drawnPairs.add(`${edge.from}->${edge.to}`);
         const mid = (a.bottom + b.top) / 2;
         let route = a.top === b.top ? `M${a.x} ${a.top} C${a.x} ${a.top-32},${b.x} ${b.top-32},${b.x} ${b.top}`
           : `M${a.x} ${a.bottom} C${a.x} ${mid},${b.x} ${mid},${b.x} ${b.top}`;
@@ -387,18 +386,25 @@
           const bus = firstRow - 32;
           route = `M${a.x} ${a.bottom} V${bus} H${channel} V${b.top-14} H${b.x} V${b.top}`;
         }
-        const path = element('path', {d:route, class:'tree-branch',fill:'none',stroke:edge.kind === 'reported_neighbor'?'#516d9a':'#829e99','stroke-width':1.5,
+        const path = element('path', {d:route, class:'tree-branch',fill:'none',stroke:edge.kind === 'reported_neighbor'?'#516d9a':'#829e99','stroke-width':selected && (edge.from === selected || edge.to === selected) ? 2.2 : 1.5,
+          opacity: selected && edge.from !== selected && edge.to !== selected ? .15 : 1,
           'stroke-dasharray':graph.example?'':edge.kind === 'reported_neighbor'?'2 4':'5 5','data-kind':edge.kind,'aria-label':edge.label});
         path.append(element('title',{},edge.label));layer.append(path);
+      }
+      for (const card of layout.cards) {
+        if (!card.parentId || drawnPairs.has(`${card.parentId}->${card.id}`)) continue;
+        const a = anchors.get(card.parentId)?.[0], b = anchors.get(card.id)?.[0]; if (!a || !b) continue;
+        const mid = (a.bottom + b.top) / 2;
+        const route = `M${a.x} ${a.bottom} C${a.x} ${mid},${b.x} ${mid},${b.x} ${b.top}`;
+        const path = element('path', {d: route, class: 'tree-branch', fill: 'none', stroke: '#bcc8d2', 'stroke-width': 1.2,
+          opacity: selected && card.parentId !== selected && card.id !== selected ? .12 : .65});
+        layer.append(path);
       }
       scene.prepend(layer);
     }
     document.getElementById('summary').textContent = `${matches.size} dispositivos`;
     document.getElementById('empty').hidden = graph.nodes.length > 0;
-    document.getElementById('groupPages').hidden = principals.length <= 12;
-    document.getElementById('groupPageLabel').textContent = `${groupsPage*12+1}–${Math.min(principals.length,(groupsPage+1)*12)} de ${principals.length} principais`;
-    document.getElementById('previousGroups').disabled = groupsPage === 0;
-    document.getElementById('nextGroups').disabled = (groupsPage + 1) * 12 >= principals.length;
+    document.getElementById('groupPages').hidden = true;
     document.getElementById('status').textContent = graph.example ? 'Exemplo JSON · hierarquia e estados fictícios. Selecione um switch para explorar.'
       : 'Posições lógicas · verde: FDB; azul: relato LLDP/CDP. Linhas não certificam cabos. Gateway é referência. Sem resposta não significa offline.';
     updateNavigation(); if (reset) fit(); else transform(); restoreFocus(focusKey);
@@ -410,18 +416,13 @@
     if (view.value === 'mesh') {renderMesh(matchingIds(), reset, focusKey); return;}
     if (view.value === 'tree') {renderHierarchy(matchingIds(), reset, focusKey); return;}
     const matches = matchingIds(), groups = visibleGroups(matches);
-    groupsPage = Math.min(groupsPage, Math.max(0, Math.ceil(groups.length / groupsPageSize) - 1));
-    const visible = groups.slice(groupsPage * groupsPageSize, (groupsPage + 1) * groupsPageSize);
-    layout = layoutTopologyGroups(visible, svg.clientWidth);
+    layout = layoutTopologyGroups(groups, svg.clientWidth);
     for (const placement of layout.groups) drawGroup(placement);
     drawPaths();
     const active = !!search.value.trim() || !!category.value;
     document.getElementById('summary').textContent = `${matches.size} de ${graph.nodes.length} dispositivos · ${groups.length} grupos`;
     document.getElementById('empty').hidden = groups.length > 0;
-    document.getElementById('groupPages').hidden = groups.length <= groupsPageSize;
-    document.getElementById('groupPageLabel').textContent = `${groupsPage * groupsPageSize + 1}–${Math.min(groups.length, (groupsPage + 1) * groupsPageSize)} de ${groups.length} grupos`;
-    document.getElementById('previousGroups').disabled = groupsPage === 0;
-    document.getElementById('nextGroups').disabled = (groupsPage + 1) * groupsPageSize >= groups.length;
+    document.getElementById('groupPages').hidden = true;
     document.getElementById('status').textContent = active ? 'Resultados filtrados; observadores FDB são mantidos como contexto nos grupos abertos.' : 'Grupos lógicos não representam cabos. Selecione um equipamento para consultar as evidências.';
     if (reset) fit(); else transform();
     restoreFocus(focusKey);
@@ -487,7 +488,13 @@
     drag = {x: event.clientX, y: event.clientY, ox: offset.x, oy: offset.y}; svg.setPointerCapture(event.pointerId);
   });
   svg.addEventListener('pointermove', event => {if (drag) {offset = {x: drag.ox + event.clientX - drag.x, y: drag.oy + event.clientY - drag.y}; transform();}});
-  svg.addEventListener('pointerup', () => {drag = null;}); svg.addEventListener('pointercancel', () => {drag = null;});
+  svg.addEventListener('pointerup', event => {
+    if (drag && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5 && selected) {
+      selected = null; panel.hidden = true; render(false);
+    }
+    drag = null;
+  });
+  svg.addEventListener('pointercancel', () => {drag = null;});
   svg.addEventListener('focus', event => {
     if (event.target === svg || !event.target.getBBox) return;
     const box = (event.target.querySelector?.('rect') || event.target).getBBox(), padding = 12;

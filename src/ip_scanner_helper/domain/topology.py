@@ -5,6 +5,7 @@ from collections import defaultdict
 from enum import Enum
 from ipaddress import IPv4Address
 import json
+import re
 
 from ip_scanner_helper.domain.inventory import normalized
 from ip_scanner_helper.domain.l2 import correlate_neighbors, neighbor_summary
@@ -38,6 +39,20 @@ def valid_ip(value):
         return str(ip) if not ip.is_multicast and not ip.is_unspecified and int(ip) != 0xFFFFFFFF else None
     except ValueError:
         return None
+
+
+def _latency_ms(device):
+    raw_ms = device.get("latencia_ms")
+    if isinstance(raw_ms, (int, float)) and not isinstance(raw_ms, bool):
+        return round(float(raw_ms), 1)
+    text = str(device.get("latencia") or "")
+    match = re.search(r"(\d+(?:[.,]\d+)?)\s*ms", text, re.IGNORECASE)
+    if match:
+        try:
+            return round(float(match.group(1).replace(",", ".")), 1)
+        except ValueError:
+            return None
+    return None
 
 
 def _category(kind):
@@ -124,11 +139,20 @@ def build_topology_graph(devices, gateway=None):
                     "direct_link_confirmed": False,
                     "label": f"MAC aprendido em {switch_ip} · {port}; vínculo direto não confirmado"}
             edges.append(edge)
+        lat_ms = _latency_ms(device)
         nodes.append({"id": ip, "ip": ip, "nome": str(device.get("nome") or ip),
                       "tipo": kind, "category": category, "icon": icon, "color": color,
                       "detail": detail, "is_gateway": ip == gateway,
                       "state": "partial" if device.get("coleta_completa") is False else "observed",
                       "neighbor_observer": bool(sample),
+                      "mac": str(device.get("mac") or "Não disponível"),
+                      "fabricante": str(device.get("fabricante") or "Não disponível"),
+                      "latencia": str(device.get("latencia") or (f"{lat_ms:g} ms" if lat_ms is not None else "Não disponível")),
+                      "latencia_ms": lat_ms,
+                      "portas": str(device.get("portas") or "Nenhuma porta aberta"),
+                      "evidencia_categoria": str(device.get("evidencia_categoria") or "Não disponível"),
+                      "status_texto": str(device.get("status") or "Ativo"),
+                      "visto_em": str(device.get("visto_em") or "Não disponível"),
                       "origem": str(device.get("origem") or "Não disponível"),
                       "confianca": str(device.get("confianca") or "Não disponível")})
 

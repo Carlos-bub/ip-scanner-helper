@@ -88,8 +88,14 @@ class TopologyTests(unittest.TestCase):
     def test_node_details_preserve_evidence_and_do_not_serialize_unrelated_secrets(self):
         graph = build_topology_graph([{"ip": "192.0.2.1", "origem": "DNS reverso", "confianca": "Baixa",
                                       "evidencia_categoria": "RDP não confirma função", "status": "Coleta incompleta",
+                                      "latencia": "4.2 ms", "fabricante": "Cisco Systems, Inc", "mac": "00:00:0C:11:22:33",
+                                      "portas": "22/SSH, 443/HTTPS",
                                       "visto_em": "2026-10-27T12:00:00Z", "community": "synthetic-secret"}])
         node = graph["nodes"][0]
         for value in ("DNS reverso", "Baixa", "RDP não confirma função", "Coleta incompleta", "2026-10-27T12:00:00Z"):
             self.assertIn(value, node["detail"])
+        self.assertEqual(node["latencia_ms"], 4.2)
+        self.assertEqual(node["fabricante"], "Cisco Systems, Inc")
+        self.assertEqual(node["mac"], "00:00:0C:11:22:33")
+        self.assertEqual(node["portas"], "22/SSH, 443/HTTPS")
         self.assertNotIn("synthetic-secret", str(graph))
