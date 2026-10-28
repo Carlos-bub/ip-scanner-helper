@@ -6,6 +6,8 @@ from typing import Mapping
 from ip_scanner_helper.domain.port_profiles import BUILTIN_PROFILES, MAX_CUSTOM_PROFILES, PortProfile
 from ip_scanner_helper.domain.scan_policy import PROBE_TIMEOUT_DEFAULTS, ScanTimeouts, validate_probe_rate
 from ip_scanner_helper.domain.credentials import valid_credential_id
+from ip_scanner_helper.domain.scheduling import validate_interval
+from ip_scanner_helper.domain.history_maintenance import validate_retention, validate_aging
 
 COLUMN_KEYS = ("ip", "nome", "fabricante", "tipo", "latencia", "mac", "origem", "portas", "confianca")
 DEFAULT_VISIBLE_COLUMNS = COLUMN_KEYS[:7]
@@ -77,8 +79,14 @@ class Preferences:
     credential_id: str = ""
     probe_rate_limit: int = 0
     theme: str = "light"
+    schedule_interval_minutes: int = 0
+    history_retention_days: int = 0
+    observation_aging_days: int = 15
 
     def __post_init__(self):
+        validate_interval(self.schedule_interval_minutes)
+        validate_retention(self.history_retention_days)
+        validate_aging(self.observation_aging_days)
         if not isinstance(self.theme, str) or self.theme not in ("light", "dark", "system"):
             raise ValueError("Tema inválido. Escolha claro, escuro ou sistema.")
         validate_probe_rate(self.probe_rate_limit)
@@ -154,6 +162,9 @@ class Preferences:
             "credential_id": self.credential_id,
             "probe_rate_limit": self.probe_rate_limit,
             "theme": self.theme,
+            "schedule_interval_minutes": self.schedule_interval_minutes,
+            "history_retention_days": self.history_retention_days,
+            "observation_aging_days": self.observation_aging_days,
         }
 
     @classmethod
@@ -180,7 +191,8 @@ class Preferences:
                 raise ValueError("Larguras de colunas inválidas.")
             values["column_widths"] = tuple(payload["column_widths"].items())
         for key in ("sort_key", "sort_reverse", "last_target", "interface_id", "interface_name",
-                    "mode", "workers", "target_timeout", "credential_id", "probe_rate_limit", "theme"):
+                    "mode", "workers", "target_timeout", "credential_id", "probe_rate_limit", "theme", "schedule_interval_minutes",
+                    "history_retention_days", "observation_aging_days"):
             if key in payload:
                 values[key] = payload[key]
         return cls(**values)

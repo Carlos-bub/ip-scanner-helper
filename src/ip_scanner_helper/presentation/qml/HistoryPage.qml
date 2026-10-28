@@ -171,55 +171,58 @@ Item {
                             AppButton { objectName: "historyHeatmapMode"; text: "Mapa de endereços"; variant: dialog.heatmap ? "primary" : "quiet"; onClicked: dialog.heatmap = true }
                             Item { Layout.fillWidth: true }
                         }
-                        GridView {
-                            id: heatmapGrid; objectName: "historyHeatmap"
-                            visible: dialog.heatmap
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            clip: true; cellWidth: 100; cellHeight: 64
-                            model: dialog.heatmap ? dialog.snapshot.addressRows : []
-                            ScrollBar.vertical: ScrollBar {}
-                            delegate: ItemDelegate {
-                                required property var modelData
-                                objectName: "historyAddressTile:" + modelData.ip
-                                width: heatmapGrid.cellWidth - 6; height: heatmapGrid.cellHeight - 6; padding: 8
-                                background: Rectangle {
-                                    color: parent.hovered ? Theme.hover : Theme.subtle; radius: 5; border.color: Theme.border
-                                    Rectangle { width: 4; height: parent.height - 14; x: 0; y: 7; radius: 2; color: modelData.stateCode === "observed" ? Theme.accent : modelData.stateCode === "reserved" ? Theme.warning : modelData.stateCode === "partial" ? "#6096b0" : Theme.disabledInk }
-                                }
-                                contentItem: Column {
-                                    spacing: 4
-                                    Text { text: (modelData.ip || "").split(".").slice(2).join("."); textFormat: Text.PlainText; color: Theme.ink; font.family: "Consolas"; font.pixelSize: 13 }
-                                    Text { text: modelData.state || ""; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 9; width: parent.width; elide: Text.ElideRight }
-                                }
-                                ToolTip.visible: hovered
-                                ToolTip.text: modelData.ip + " · " + modelData.state
-                                Accessible.name: modelData.ip + " " + modelData.state
-                                onClicked: { reservationIp.text = modelData.ip || ""; reservationLabel.text = modelData.label || ""; reservationTags.text = dialog.tagsText(modelData.tags); }
-                            }
-                        }
-                        ListView {
-                            id: addresses
-                            objectName: "historyAddressRows"
-                            visible: !dialog.heatmap
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            clip: true; spacing: 4
-                            model: dialog.snapshot.addressRows
-                            ScrollBar.vertical: ScrollBar {}
-                            delegate: ItemDelegate {
-                                required property var modelData
-                                width: addresses.width; height: 61; padding: 8
-                                background: Rectangle { color: parent.hovered ? Theme.selection : Theme.subtle; radius: 5 }
-                                contentItem: ColumnLayout {
-                                    spacing: 3
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Text { text: modelData.ip || ""; textFormat: Text.PlainText; font.family: "Consolas"; color: Theme.ink; font.pixelSize: 13 }
-                                        Item { Layout.fillWidth: true }
-                                        Text { text: modelData.state || ""; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 11 }
+                        StackLayout {
+                            Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 80
+                            currentIndex: dialog.heatmap ? 0 : 1
+                            GridView {
+                                id: heatmapGrid; objectName: "historyHeatmap"
+                                Layout.fillWidth: true; Layout.fillHeight: true
+                                clip: true; cellWidth: 100; cellHeight: 64
+                                model: dialog.heatmap ? dialog.snapshot.addressRows : []
+                                ScrollBar.vertical: ScrollBar {}
+                                delegate: ItemDelegate {
+                                    required property var modelData
+                                    objectName: "historyAddressTile:" + modelData.ip
+                                    width: heatmapGrid.cellWidth - 6; height: heatmapGrid.cellHeight - 6; padding: 8
+                                    background: Rectangle {
+                                        color: parent.hovered ? Theme.hover : Theme.subtle; radius: 5; border.color: Theme.border
+                                        Rectangle { width: 4; height: parent.height - 14; x: 0; y: 7; radius: 2; color: modelData.stateCode === "observed" ? Theme.accent : modelData.stateCode === "reserved" ? Theme.warning : modelData.stateCode === "partial" ? "#6096b0" : Theme.disabledInk }
                                     }
-                                    Text { text: [modelData.label || "", dialog.tagsText(modelData.tags)].filter(function(part) { return part.length > 0; }).join(" · "); textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    contentItem: Column {
+                                        spacing: 4
+                                        Text { text: (modelData.ip || "").split(".").slice(2).join("."); textFormat: Text.PlainText; color: Theme.ink; font.family: "Consolas"; font.pixelSize: 13 }
+                                        Text { text: modelData.state || ""; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 9; width: parent.width; elide: Text.ElideRight }
+                                    }
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: modelData.ip + " · " + modelData.state + "\n" + (modelData.age_label || "") + " · na data desta coleta"
+                                    Accessible.name: modelData.ip + " " + modelData.state
+                                    onClicked: { reservationIp.text = modelData.ip || ""; reservationLabel.text = modelData.label || ""; reservationTags.text = dialog.tagsText(modelData.tags); }
                                 }
-                                onClicked: { reservationIp.text = modelData.ip || ""; reservationLabel.text = modelData.label || ""; reservationTags.text = dialog.tagsText(modelData.tags); }
+                            }
+                            ListView {
+                                id: addresses
+                                objectName: "historyAddressRows"
+                                Layout.fillWidth: true; Layout.fillHeight: true
+                                clip: true; spacing: 4
+                                model: dialog.snapshot.addressRows
+                                ScrollBar.vertical: ScrollBar {}
+                                delegate: ItemDelegate {
+                                    required property var modelData
+                                    width: addresses.width; height: 80; padding: 8
+                                    background: Rectangle { color: parent.hovered ? Theme.selection : Theme.subtle; radius: 5 }
+                                    contentItem: ColumnLayout {
+                                        spacing: 3
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Text { text: modelData.ip || ""; textFormat: Text.PlainText; font.family: "Consolas"; color: Theme.ink; font.pixelSize: 13 }
+                                            Item { Layout.fillWidth: true }
+                                            Text { text: modelData.state || ""; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 11 }
+                                        }
+                                        Text { text: [modelData.label || "", dialog.tagsText(modelData.tags)].filter(function(part) { return part.length > 0; }).join(" · "); textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
+                                        Text { text: (modelData.age_label || "") + " · na data desta coleta"; textFormat: Text.PlainText; color: modelData.aged ? Theme.warning : Theme.muted; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    }
+                                    onClicked: { reservationIp.text = modelData.ip || ""; reservationLabel.text = modelData.label || ""; reservationTags.text = dialog.tagsText(modelData.tags); }
+                                }
                             }
                         }
                         ColumnLayout {

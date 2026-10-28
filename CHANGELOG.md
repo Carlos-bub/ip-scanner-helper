@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.2 — 2026-10-28
+
+- Banco e retenção em Configurações: caminho, capacidade, contagens, backup/restauração, expurgo, VACUUM e limpeza confirmada do inventário.
+- Retenção automática desativada por padrão, prazos de 30–365 dias e execução ociosa; backup validado antes de excluir, sessões sem encerramento e reservas/tags protegidas.
+- Prévia com revisão do conteúdo e elegibilidade; alterações entre revisão e confirmação impedem a exclusão. Falhas de espaço, backup e transação cobertas por testes.
+- Idade do último registro no IPAM, isolada por ambiente e data da coleta, sem transformar silêncio em IP livre.
+- Schema 7 de preferências, com backup exato de schemas 1–6; estrutura SQLite e snapshots preservadas.
+
+## 2.1.1 — 2026-10-28
+
+- Agenda local na central de configurações, com intervalos de 15/30 minutos, 1/6 horas e diário; ativação explícita por sessão, próxima coleta, pausa e indicador no rodapé.
+- Recorrência contada após o término, sem sobreposição ou fila; operações concorrentes adiam um intervalo completo.
+- Conferência assíncrona de interface antes de cada início, descarte de respostas atrasadas e pausa por mudança de contexto, parâmetros ou indisponibilidade de credencial.
+- Retomada/alteração de relógio reinicia o intervalo; varredura manual e Interromper pausam a agenda. Pausar preserva a coleta ativa.
+- Schema 6 guarda somente o intervalo e preserva backup exato dos schemas 1–5; reabertura exige nova ativação. Guia em `docs/scheduling.md`.
+
 ## 2.1.0 — 2026-10-28
 
 - Quatro páginas principais: Inventário, Topologia, IPAM e histórico, e Configurações; tabela inicial com largura preservada, sem reiniciar a coleta ao navegar.

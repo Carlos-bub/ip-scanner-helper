@@ -21,6 +21,8 @@ Um [exemplo de mapa HTML](docs/demo-topology.html) está incluído: baixe o arqu
 - Tabela de IPs como área principal, com controles compactos e indicadores discretos.
 - Quatro abas principais, preservando seleção, coleta ativa e a largura da tabela.
 - Central de configurações com seções e temas claro, escuro e automático; [navegação e aparência](docs/navigation-and-appearance.md).
+- Agenda local com ativação por sessão, pausa e intervalos de 15 minutos a 24 horas, sem sobreposição; [uso e limites](docs/scheduling.md).
+- Retenção de coletas, aging informativo, VACUUM e limpeza com prévia/backup, preservando reservas e tags; [manutenção do banco](docs/database-maintenance.md).
 - Topologia nativa com grupos recolhíveis, zoom e arraste; mapa HTML detalhado também disponível.
 - Mapa de endereços no IPAM, com estados observados, parciais, reservados e sem resposta.
 - Detalhes fechados por padrão; abertura pelo botão, duplo clique ou Enter, por escolha do usuário.
@@ -78,6 +80,8 @@ Em **Configurações → Varredura → Sondas por segundo**, use 0 para desativa
 
 O campo **Ambiente**, em Opções, permite dar um nome exclusivo à rede desta coleta. Ele começa vazio ao abrir o aplicativo. Sem ambiente informado, cada sessão fica isolada; o mesmo CIDR não estabelece a identidade de uma rede. O histórico usa esse contexto para separar e comparar coletas compatíveis.
 
+Em **Configurações → Agenda**, salve o intervalo e escolha **Ativar nesta sessão**. A agenda exige interface selecionada e ambiente informado; funciona com o aplicativo aberto. A primeira coleta espera o intervalo e as seguintes contam após o término da anterior. Trocar parâmetros, iniciar coleta manual ou interromper pausa a agenda. Consulte as [regras de retomada, credenciais e contexto](docs/scheduling.md).
+
 As abas **Perfis TCP** e **Tempos** permitem escolher o escopo de portas e os limites das sondas. Duplique um perfil incluído ou crie um personalizado, com uma porta por linha. As consultas UDP específicas, como SNMP, continuam separadas. A migração das configurações 2.0.5 cria um backup antes de gravar o novo schema. Veja [perfis, tempos e retorno de versão](docs/port-profiles.md).
 
 Em **Cofre SNMP**, cadastre a comunidade e selecione **Usar na próxima coleta**. O campo fica vazio ao editar; deixá-lo vazio mantém o segredo anterior. As operações do cofre são salvas pelos próprios botões. Em Opções, escolha a credencial ou **Entrada manual**. O `settings.json` guarda somente seu identificador; o arquivo protegido é separado. Veja [uso, proteção e recuperação do cofre](docs/credential-vault.md) e a [tela](docs/desktop-credential-vault.png).
@@ -97,9 +101,11 @@ O botão Parar solicita o cancelamento cooperativo. O DNS nativo aceita solicita
 .venv\Scripts\python.exe scripts/smoke_ui.py
 .venv\Scripts\python.exe scripts/smoke_preferences.py
 .venv\Scripts\python.exe scripts/smoke_navigation.py
+.venv\Scripts\python.exe scripts/smoke_schedule.py
 .venv\Scripts\python.exe scripts/smoke_vault.py
 .venv\Scripts\python.exe scripts/smoke_l2.py
 .venv\Scripts\python.exe scripts/smoke_history.py
+.venv\Scripts\python.exe scripts/smoke_database.py
 .venv\Scripts\python.exe scripts/smoke_topology.py
 ```
 
@@ -111,6 +117,10 @@ O smoke test renderiza a interface QML real e testa cliques, teclado, detalhes, 
 
 ## Gerar o executável
 
+A [validação 2.1.2](docs/validation-2.1.2.md) registra retenção, manutenção do banco e aging no IPAM.
+
+A [validação 2.1.1](docs/validation-2.1.1.md) registra a agenda local, os testes de retomada e sua integração com a central.
+
 A [validação 2.1.0](docs/validation-2.1.0.md) registra navegação, temas e central de configurações. A [validação 2.0.12](docs/validation-2.0.12.md) registra as correções de classificação. A [validação 2.0.11](docs/validation-2.0.11.md) registra histórico, comparação e restauração. A [validação 2.0.10](docs/validation-2.0.10.md) registra GETBULK, LLDP/CDP, VLANs e seus limites. A [validação 2.0.9](docs/validation-2.0.9.md) registra mapa, navegação e diagramas. A [validação 2.0.8](docs/validation-2.0.8.md) registra taxa, cancelamento e migração. A [validação 2.0.7](docs/validation-2.0.7.md) registra cofre, DPAPI e privacidade. A [validação 2.0.6](docs/validation-2.0.6.md) registra perfis, tempos e migração; a [validação 2.0.5](docs/validation-2.0.5.md), a base de persistência e contexto de rede.
 
 ```powershell
@@ -119,11 +129,11 @@ A [validação 2.1.0](docs/validation-2.1.0.md) registra navegação, temas e ce
 .venv\Scripts\python.exe scripts/package_release.py
 ```
 
-Saída: `dist/portfolio/2.1.0/IP_Scanner_Helper/IP_Scanner_Helper.exe`. Distribua a pasta inteira, incluindo `_internal`. O usuário final não precisa instalar Python ou Qt. A configuração em `packaging/windows/` inclui QML, módulos Qt usados, ícone, template HTML e dados fictícios. O build executa a autoverificação e usa a versão de `pyproject.toml` nos metadados e na pasta de saída.
+Saída: `dist/portfolio/2.1.2/IP_Scanner_Helper/IP_Scanner_Helper.exe`. Distribua a pasta inteira, incluindo `_internal`. O usuário final não precisa instalar Python ou Qt. A configuração em `packaging/windows/` inclui QML, módulos Qt usados, ícone, template HTML e dados fictícios. O build executa a autoverificação e usa a versão de `pyproject.toml` nos metadados e na pasta de saída.
 
 ```powershell
-dist\portfolio\2.1.0\IP_Scanner_Helper\IP_Scanner_Helper.exe --demo
-dist\portfolio\2.1.0\IP_Scanner_Helper\IP_Scanner_Helper.exe --self-check
+dist\portfolio\2.1.2\IP_Scanner_Helper\IP_Scanner_Helper.exe --demo
+dist\portfolio\2.1.2\IP_Scanner_Helper\IP_Scanner_Helper.exe --self-check
 ```
 
 Para gerar os artefatos públicos da demonstração:

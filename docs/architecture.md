@@ -99,6 +99,26 @@ A interface local informa faixa e gateway, mas as sondas seguem o roteamento do 
 
 ## Execução e manutenção
 
+Retenção e aging são validados em `domain/history_maintenance.py`. O worker
+serializado de `HistoryService` recebe comandos de prévia/manutenção/contexto;
+`HistoryStore` define o contrato. O adaptador SQLite verifica esquema e conteúdo,
+obtém acesso exclusivo, publica backup validado e executa DELETE transacional
+ou VACUUM fora de transação. A revisão combina conteúdo das sessões e conjunto
+elegível, impedindo confirmar um lote diferente do revisado. Reservas ficam em
+tabela separada. `HistoryController` coordena confirmação e retenção ociosa;
+o controlador principal bloqueia inícios durante manutenção e limpa a memória
+após reset. A idade usa registros até a coleta selecionada, no mesmo ambiente,
+e não muda os estados de cobertura. Ver [contratos](database-maintenance.md).
+
+`domain/scheduling.py` valida os intervalos locais. `RecurringSchedule`, na
+aplicação, controla prazos monotônicos, ocupação, suspensão e conclusão por sessão,
+com relógios injetáveis e sem Qt ou I/O. `ScheduleController`, na apresentação,
+liga essa política ao timer, confere interfaces de forma assíncrona e descarta
+callbacks anteriores à pausa/retomada. O plano imutável fica em memória; mudanças
+nos parâmetros o invalidam. Coletas manuais e agendadas compartilham preparação,
+início e persistência, sem outro motor ou threads de varredura paralelas. A UI
+edita somente o intervalo; ativar é uma ação explícita. Ver [agenda](scheduling.md).
+
 O comando instalado `ip-scanner-helper` e `python -m ip_scanner_helper` utilizam `cli.main`. O atalho `scripts/executar.cmd` é exclusivo do ambiente de desenvolvimento e utiliza `.venv`. A instalação editável substitui os antigos ajustes manuais de caminho.
 
 `scripts/build_windows.py` constrói a distribuição versionada e executa `--self-check` com dados fictícios, a partir de uma pasta diferente das fontes. A versão do executável vem de `pyproject.toml`. O empacotamento só aceita um build cujo hash do executável e das fontes coincide com o registro de validação.

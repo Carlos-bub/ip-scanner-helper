@@ -148,7 +148,7 @@ ApplicationWindow {
                 RowLayout {
                     id: advanced; objectName: "advancedOptions"; visible: false; spacing: 12; Layout.fillWidth: true
                     Text { textFormat: Text.PlainText; text: "Comunidade SNMP"; color: Theme.muted; font.pixelSize: 12 }
-                    AppField { id: community; text: "public"; echoMode: TextInput.Password; Layout.preferredWidth: 160; enabled: !root.state.scanning && root.state.credentialId.length === 0 }
+                    AppField { id: community; text: "public"; echoMode: TextInput.Password; Layout.preferredWidth: 160; enabled: !root.state.scanning && root.state.credentialId.length === 0; onTextEdited: scanner.scheduler.pause("Comunidade manual alterada. Ative a agenda novamente para confirmar seu uso.") }
                     Text { textFormat: Text.PlainText; text: "Consultas simultâneas"; color: Theme.muted; font.pixelSize: 12 }
                     AppField { id: workers; objectName: "workersField"; text: "32"; Layout.preferredWidth: 64; validator: IntValidator { bottom: 1; top: 128 } enabled: !root.state.scanning; onEditingFinished: root.rememberScanDefaults() }
                     AppButton { text: "Atualizar interfaces"; variant: "quiet"; enabled: !root.state.demo && !root.state.scanning && !root.state.interfacesBusy; onClicked: scanner.refreshInterfaces() }
@@ -369,10 +369,14 @@ ApplicationWindow {
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 24; spacing: 16
             Rectangle { width: 6; height: 6; radius: 3; color: root.state.scanning ? Theme.accent : Theme.muted }
-            Text { textFormat: Text.PlainText; text: root.state.status; color: Theme.muted; font.pixelSize: 12 }
+            Text { textFormat: Text.PlainText; text: root.state.status; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; Layout.minimumWidth: 60; elide: Text.ElideRight }
             ProgressBar { visible: root.state.total > 0; value: root.state.progress; Layout.preferredWidth: 140; Layout.preferredHeight: 3; background: Rectangle { color: Theme.border; radius: 2 } contentItem: Item { Rectangle { width: parent.width * root.state.progress; height: parent.height; radius: 2; color: Theme.accent } } }
             Text { textFormat: Text.PlainText; visible: root.state.total > 0; text: root.state.completed + "/" + root.state.total; color: Theme.muted; font.pixelSize: 12 }
-            Item { Layout.fillWidth: true }
+            AppButton {
+                objectName: "scheduleIndicator"; visible: scanner.scheduler.state.phase !== "off"
+                text: "Agenda · " + scanner.scheduler.state.label; variant: "quiet"; implicitHeight: 26
+                onClicked: { if (root.currentPage !== 3) { root.activatePage(3); preferencesDialog.currentTab = 6; } else preferencesDialog.currentTab = 6; }
+            }
             AppButton { objectName: "incompleteButton"; visible: root.state.limitedCount > 0; text: root.state.limitedCount + " incompletas"; variant: "quiet"; implicitHeight: 26; onClicked: { messageTitle.text = "Coletas incompletas"; messageBody.text = root.state.limitedTargetsText; messageDialog.open(); } }
             Text { textFormat: Text.PlainText; visible: !root.state.demo; text: root.state.elapsed; color: Theme.muted; font.pixelSize: 12; font.family: "Consolas" }
             AppButton { text: root.state.errorCount + " erros"; variant: "quiet"; implicitHeight: 26; enabled: root.state.errorCount > 0; onClicked: { messageTitle.text = "Erros da varredura"; messageBody.text = root.state.errorsText; messageDialog.open(); } }
@@ -403,6 +407,7 @@ ApplicationWindow {
             anchors.fill: parent; anchors.margins: 22; visible: root.currentPage === 3
             onOpened: root.currentPage = 3
             onClosed: root.currentPage = 0
+            onScheduleStartRequested: scanner.scheduler.activate(community.text)
         }
         HistoryPage {
             id: historyDialog; history: scanner.history

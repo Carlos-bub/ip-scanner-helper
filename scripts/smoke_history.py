@@ -34,6 +34,7 @@ def main(capture=False):
         store.save_session(second)
         history = HistoryService(store)
         network = Mock(events=Queue())
+        network.running = False
         controller = ScannerController(network, create_desktop_services(), history_service=history, auto_discover=False)
         engine, window = create_window(controller)
 
@@ -41,7 +42,17 @@ def main(capture=False):
             deadline = time.monotonic() + timeout
             while not predicate() and time.monotonic() < deadline:
                 QTest.qWait(25)
-            assert predicate(), controller.history.state
+                time.sleep(.005)
+            if not predicate():
+                path = ROOT / "build" / "history-layout-failure.png"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                window.grabWindow().save(str(path))
+                node = item("historyHeatmap")
+                sizes = []
+                while node is not None:
+                    sizes.append((node.metaObject().className(), node.objectName(), node.width(), node.height(), node.isVisible()))
+                    node = node.parentItem()
+                raise AssertionError({"sizes": sizes, "heatmap": item("historyDialog").property("heatmap"), "qml": engine.qml_warnings})
 
         def item(name):
             found = window.findChild(QObject, name)
@@ -83,6 +94,8 @@ def main(capture=False):
             click("historyAddresses")
             wait(lambda: idle() and len(controller.history.state["addressRows"]) == 3)
             click("historyHeatmapMode")
+            grid = item("historyHeatmap")
+            wait(lambda: grid.width() > 300 and grid.height() > 60)
             assert item("historyHeatmap").isVisible()
             assert item("historyHeatmap").property("count") == 3
             tile = item("historyAddressTile:192.0.2.1")

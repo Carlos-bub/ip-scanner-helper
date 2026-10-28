@@ -33,9 +33,13 @@ jobs:
         run: python scripts/smoke_navigation.py
       - name: Credential vault smoke test (synthetic DPAPI data)
         run: python scripts/smoke_vault.py
+      - name: Local schedule smoke test (simulated clock and network)
+        run: python scripts/smoke_schedule.py
       - name: Offline topology smoke test (local headless browser)
         run: python scripts/smoke_topology.py
       - name: L2 dialog smoke test (simulated SNMP data)
         run: python scripts/smoke_l2.py
       - name: History smoke test (temporary SQLite data)
         run: python scripts/smoke_history.py
+      - name: Database maintenance smoke test (temporary SQLite data)
+        run: python scripts/smoke_database.py

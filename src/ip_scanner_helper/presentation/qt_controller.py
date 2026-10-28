@@ -34,6 +34,7 @@ from ip_scanner_helper.application.timing import DEFAULT_TIMEOUTS, ScanTimeouts,
 from ip_scanner_helper.domain.targets import parse_targets
 from ip_scanner_helper.presentation.qt_model import COLUMNS, InventoryModel
 from ip_scanner_helper.presentation.history_controller import HistoryController, session_status
+from ip_scanner_helper.presentation.schedule_controller import ScheduleController
 
 logger = logging.getLogger(__name__)
 CATEGORIES = {"Todas as categorias": "TODOS", "Infraestrutura": "SWITCH", "Estações": "ESTACAO",
@@ -105,8 +106,14 @@ class ScannerController(QObject):
             "limitedCount": 0, "limitedTargetsText": "",
         }
         self._history = HistoryController(None if demo else history_service, load_inventory=self._load_history,
-                                          can_modify=lambda: not self._data["scanning"] and not self._data["switchBusy"] and not self._data["l2Busy"], parent=self)
+                                          can_modify=lambda: not self._closed and not self._data["scanning"] and not self._data["switchBusy"]
+                                          and not self._data["l2Busy"] and not self._data["interfacesBusy"] and not bool(getattr(self.service, "running", False)),
+                                          retention_days=lambda: self._preferences.history_retention_days,
+                                          aging_days=lambda: self._preferences.observation_aging_days, parent=self)
         self._history.notice.connect(self.notice.emit)
+        self._scheduler = ScheduleController(self)
+        self._history.maintenanceRequested.connect(lambda: self._scheduler.pause("Manutenção do banco solicitada. Ative a agenda novamente quando desejar."))
+        self._history.maintenanceCompleted.connect(self._maintenance_completed)
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(600)
@@ -134,9 +141,14 @@ class ScannerController(QObject):
     def history(self):
         return self._history
 
+    @Property(QObject, constant=True)
+    def scheduler(self):
+        return self._scheduler
+
     def _load_history(self, snapshot):
         if self._data["scanning"] or self._data["switchBusy"] or self._data["l2Busy"]:
             return
+        self._scheduler.pause("Histórico aberto. Ative a agenda novamente para retomar as coletas.")
         self._session = None
         self._started = None
         self._jobs.pop("switch", None)
@@ -169,6 +181,20 @@ class ScannerController(QObject):
                                             "errors": self._data["errorCount"], "limited_targets": self._data["limitedCount"]},
                               incomplete, finished=finished)
 
+    def _maintenance_completed(self, action):
+        if action == "reset":
+            self.devices.clear()
+            self.errors.clear()
+            self._limited.clear()
+            self._inventory_context = self._inventory_gateway = self._session = self._started = None
+            self._selected_ip = ""
+            self._data.update(status="Histórico zerado · pronto para nova coleta", viewMode="inventory", detailsOpen=False,
+                              completed=0, total=0, progress=0, elapsed="00:00", errorCount=0, limitedCount=0,
+                              networkContext={}, switchRows=[], l2Neighbors=[], l2Vlans=[], l2Coverage=[], scanMetrics={},
+                              errorsText="Nenhum erro nesta execução.", limitedTargetsText="", switchIp="", switchStatus="",
+                              switchTitle="", l2Status="", updatedAt="", portsText="", scanTrigger="")
+            self._refresh()
+
     def _publish(self):
         if not self._closed:
             self.stateChanged.emit()
@@ -197,12 +223,14 @@ class ScannerController(QObject):
     def setTarget(self, value):
         if not self._data["scanning"]:
             self._data["target"] = value
+            self._scheduler.configuration_changed()
             self._schedule_save()
 
     @Slot(str)
     def setEnvironmentName(self, value):
         if not self._data["scanning"]:
             self._data["environmentName"] = value
+            self._scheduler.configuration_changed()
 
     @Slot()
     def refreshCredentials(self):
@@ -236,6 +264,7 @@ class ScannerController(QObject):
         if entry is not None and entry["environment"]:
             self._data["environmentName"] = entry["environment"]
         self._data["credentialIndex"] = self._data["credentialIds"].index(identifier)
+        self._scheduler.configuration_changed()
         self._schedule_save()
         self._publish()
 
@@ -273,6 +302,8 @@ class ScannerController(QObject):
             return ""
         self.refreshCredentials()
         self._data["vaultStatus"] = "Credencial salva no cofre."
+        if identifier and identifier == self._data["credentialId"]:
+            self._scheduler.pause("Credencial alterada. Ative a agenda novamente para confirmar seu uso.")
         self._publish()
         return saved
 
@@ -292,6 +323,8 @@ class ScannerController(QObject):
             return False
         self.refreshCredentials()
         self._data["vaultStatus"] = "Credencial removida."
+        if identifier == self._data["credentialId"]:
+            self._scheduler.pause("Credencial removida. Escolha outra e ative a agenda novamente.")
         self._publish()
         return True
 
@@ -340,7 +373,7 @@ class ScannerController(QObject):
     def applyPreferences(self, values):
         try:
             merged = self.preferences_snapshot().to_dict()
-            merged.update({key: values[key] for key in ("mode", "workers", "target_timeout", "port_profile_id", "probe_timeouts", "probe_rate_limit", "theme") if key in values})
+            merged.update({key: values[key] for key in ("mode", "workers", "target_timeout", "port_profile_id", "probe_timeouts", "probe_rate_limit", "theme", "schedule_interval_minutes", "history_retention_days", "observation_aging_days") if key in values})
             if "custom_port_profiles" in values:
                 profiles = values["custom_port_profiles"]
                 if not isinstance(profiles, list):
@@ -350,7 +383,7 @@ class ScannerController(QObject):
                 if len(profiles) != len(merged["custom_port_profiles"]):
                     raise ValueError("Perfil personalizado inválido.")
             # JavaScript numbers arrive through QVariantMap as doubles.
-            for key in ("workers", "probe_rate_limit"):
+            for key in ("workers", "probe_rate_limit", "schedule_interval_minutes", "history_retention_days", "observation_aging_days"):
                 if isinstance(merged[key], float) and merged[key].is_integer():
                     merged[key] = int(merged[key])
             preferences = Preferences.from_dict(merged)
@@ -364,7 +397,11 @@ class ScannerController(QObject):
         self._data.update(mode=preferences.mode, workers=preferences.workers, targetTimeout=preferences.target_timeout,
                           portProfile=preferences.port_profile.name, portCount=len(preferences.port_profile.ports),
                           probeRateLimit=preferences.probe_rate_limit, theme=preferences.theme)
+        self._scheduler.configuration_changed()
+        self._scheduler.stateChanged.emit()
         self.settingsChanged.emit()
+        if self._history.state["view"] == "addresses":
+            self._history.showAddresses()
         self._publish()
         return True
 
@@ -403,6 +440,7 @@ class ScannerController(QObject):
             except ValueError:
                 return
             self._data.update(mode=preferences.mode, workers=preferences.workers, targetTimeout=preferences.target_timeout)
+            self._scheduler.configuration_changed()
             self._schedule_save()
 
     @Slot(str)
@@ -493,23 +531,31 @@ class ScannerController(QObject):
     @Slot(str, int)
     @Slot(str, int, float)
     def startScan(self, community, workers, target_timeout=DEFAULT_TIMEOUTS.target_s):
-        if self.demo or self._data["scanning"] or self._history.state["restoring"]:
+        if self.demo or self._closed or self._data["scanning"] or self._history.state["blocking"]:
             return
+        self._scheduler.pause("Varredura manual solicitada. Ative a agenda novamente quando desejar.")
         try:
-            targets = parse_targets(self._data["target"])
-            index = self._data["interfaceIndex"]
-            interface = self._interfaces[index] if 0 <= index < len(self._interfaces) else None
-            label = self._data["environmentName"].strip()
-            context = NetworkContext.for_scan(self._data["target"], interface, environment_label=label,
-                                              environment_confirmed=bool(label))
-            options = ScanOptions(community=self._community(community), workers=workers, mode=self._data.get("mode", "Completo"),
-                                  timeouts=ScanTimeouts(target_s=target_timeout, **dict(self._preferences.probe_timeouts)),
-                                  network_context=context, port_profile=self._preferences.port_profile,
-                                  probe_rate_limit=self._preferences.probe_rate_limit)
-            self._session = self.service.start(targets, options)
+            targets, options = self._prepare_scan(community, workers, target_timeout)
+            self._launch_scan(targets, options)
         except (ValueError, RuntimeError, CredentialError) as exc:
             self.notice.emit("Não foi possível iniciar", str(exc))
-            return
+
+    def _prepare_scan(self, community, workers, target_timeout):
+        targets = parse_targets(self._data["target"])
+        index = self._data["interfaceIndex"]
+        interface = self._interfaces[index] if 0 <= index < len(self._interfaces) else None
+        label = self._data["environmentName"].strip()
+        context = NetworkContext.for_scan(self._data["target"], interface, environment_label=label,
+                                          environment_confirmed=bool(label))
+        options = ScanOptions(community=self._community(community), workers=workers, mode=self._data.get("mode", "Completo"),
+                              timeouts=ScanTimeouts(target_s=target_timeout, **dict(self._preferences.probe_timeouts)),
+                              network_context=context, port_profile=self._preferences.port_profile,
+                              probe_rate_limit=self._preferences.probe_rate_limit)
+        return targets, options
+
+    def _launch_scan(self, targets, options, *, trigger="manual"):
+        self._session = self.service.start(targets, options)
+        context = options.network_context
         self._inventory_context = context.snapshot(self._session, targets)
         self._inventory_gateway = context.gateway
         self._history.scan_started(self._session, self._inventory_context, options, targets)
@@ -527,18 +573,22 @@ class ScannerController(QObject):
                           scanMetrics={}, targetTimeout=options.timeouts.target_s, workers=options.workers,
                           networkContext=deepcopy(self._inventory_context), limitedCount=0, limitedTargetsText="",
                           completed=0, total=len(targets), elapsed="00:00", errorCount=0,
-                          errorsText="Nenhum erro nesta execução.", status="Consultando endereços da rede…")
+                          errorsText="Nenhum erro nesta execução.", scanTrigger=trigger,
+                          status="Varredura agendada · consultando endereços…" if trigger == "scheduled" else "Consultando endereços da rede…")
         self._refresh()
         self._schedule_save()
+        return self._session
 
     @Slot(str)
     def setMode(self, mode):
         if not self._data["scanning"] and mode in ("Rápido", "Completo"):
             self._data["mode"] = mode
+            self._scheduler.configuration_changed()
             self._schedule_save()
 
     @Slot()
     def stopScan(self):
+        self._scheduler.pause("Interrupção solicitada. Ative a agenda novamente quando desejar.")
         if self._data["scanning"]:
             self.service.cancel()
             self._data.update(stopping=True, status="Encerrando consultas em andamento…")
@@ -576,6 +626,7 @@ class ScannerController(QObject):
         self._data.update(interfacesBusy=False, interfaceLabels=[item.label for item in self._interfaces], interfaceIndex=index)
         if self._interfaces and not self._data["target"] and not (adapter_id or name):
             self.selectInterface(0)
+        self._scheduler.configuration_changed()
         self._publish()
 
     @Slot(int)
@@ -585,6 +636,7 @@ class ScannerController(QObject):
             self._gateway = selected.gateway
             self._interface_hint = (selected.adapter_id, selected.name)
             self._data.update(target=selected.network, interfaceIndex=index)
+            self._scheduler.configuration_changed()
             self._publish()
             self._schedule_save()
 
@@ -635,6 +687,7 @@ class ScannerController(QObject):
                     elapsed = int(time.monotonic() - self._started)
                     self._data["elapsed"] = f"{elapsed // 60:02d}:{elapsed % 60:02d}"
                 self._capture_history(finished=payload)
+                self._scheduler.finished(event.session_id, cancelled=payload["cancelled"])
         for _ in range(20):
             try:
                 key, token, callback, result, error = self._completions.get_nowait()
@@ -726,7 +779,7 @@ class ScannerController(QObject):
 
     @Slot(str)
     def mapSwitch(self, community):
-        if self.demo or self._data["scanning"] or not self._selected_ip or self._data["switchBusy"] or self._data["l2Busy"]:
+        if self.demo or self._data["scanning"] or not self._selected_ip or self._data["switchBusy"] or self._data["l2Busy"] or self._history.state["blocking"]:
             return
         try:
             captured_community = self._community(community) or "public"
@@ -752,7 +805,7 @@ class ScannerController(QObject):
     @Slot(str)
     def collectL2(self, community):
         if (self.demo or self._data["scanning"] or self._data["switchBusy"] or self._data["l2Busy"]
-                or not self._selected_ip or self.desktop.l2_collector is None):
+                or not self._selected_ip or self.desktop.l2_collector is None or self._history.state["blocking"]):
             return
         try:
             captured_community = self._community(community) or "public"
@@ -832,7 +885,7 @@ class ScannerController(QObject):
     @Slot(str, str, int)
     def collectTelnet(self, user, password, port):
         ip = self._data["switchIp"]
-        if self.demo or not ip or self._data["switchBusy"] or self._data["l2Busy"]:
+        if self.demo or not ip or self._data["scanning"] or self._data["switchBusy"] or self._data["l2Busy"] or self._history.state["blocking"]:
             return
         if not 1 <= port <= 65535:
             self.notice.emit("Porta inválida", "Informe uma porta de 1 a 65535.")
@@ -878,6 +931,7 @@ class ScannerController(QObject):
     def close(self):
         if self._closed:
             return
+        self._scheduler.close()
         self.save_timer.stop()
         self.save_preferences()
         self._closed = True

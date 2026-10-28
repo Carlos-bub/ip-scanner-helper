@@ -5,6 +5,13 @@ from ip_scanner_helper.domain.preferences import Preferences, WindowPreferences
 
 
 class PreferencesTests(unittest.TestCase):
+    def test_schedule_presets_roundtrip_and_invalid_intervals_rejected(self):
+        for minutes in (0, 15, 30, 60, 360, 1440):
+            self.assertEqual(Preferences.from_dict(Preferences(schedule_interval_minutes=minutes).to_dict()).schedule_interval_minutes, minutes)
+        for minutes in (True, False, 15.0, -1, 1, 25, "15", None, [], float("nan")):
+            with self.subTest(minutes=minutes), self.assertRaises(ValueError):
+                Preferences(schedule_interval_minutes=minutes)
+
     def test_appearance_roundtrip_and_unknown_themes_rejected(self):
         for theme in ("light", "dark", "system"):
             with self.subTest(theme=theme):

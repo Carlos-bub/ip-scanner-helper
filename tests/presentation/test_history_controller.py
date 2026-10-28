@@ -27,6 +27,7 @@ class HistoryControllerTests(unittest.TestCase):
         self.history = HistoryService(self.store)
         self.addCleanup(self.history.close)
         self.scan = Mock(events=Queue())
+        self.scan.running = False
         self.scan.start.return_value = "live"
         self.controller = ScannerController(self.scan, create_desktop_services(), history_service=self.history, auto_discover=False)
         self.addCleanup(self.controller.close)

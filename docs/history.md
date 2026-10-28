@@ -1,5 +1,8 @@
 # Histórico e comparação — 2.0.11
 
+**Atualização 2.1.2:** disponíveis [retenção, VACUUM, limpeza confirmada e aging](database-maintenance.md).
+Os contratos de evidência, reservas e snapshots desta página permanecem válidos.
+
 A página **IPAM e histórico** abre as coletas salvas no computador. A tabela de IPs continua sendo a tela principal. Selecionar **Abrir inventário** recupera a coleta escolhida sem iniciar consultas de rede e identifica a visualização como histórica.
 
 ![Comparação de coletas com dados fictícios](desktop-history.png)
@@ -12,7 +15,7 @@ A escrita usa um worker próprio, fila limitada e conexões SQLite criadas na th
 
 Se o processo for encerrado à força ou o computador desligar, a última transação confirmada permanece disponível. Uma sessão sem encerramento registrado continua identificada assim; outra instância não a transforma automaticamente em concluída ou em equipamentos offline. Falhas de gravação são exibidas; **Atualizar** permite repetir tentativas retidas pelo aplicativo. Dados ainda não gravados permanecem apenas na memória da execução.
 
-O SQLite usa esquema 2 e snapshots versão 1. A migração do esquema 1 cria um backup consistente antes da alteração. Arquivos desconhecidos, futuros, vazios ou inválidos são preservados e recusados. Não há reparo, expurgo ou retenção automática nesta versão.
+O SQLite usa esquema 2 e snapshots versão 1. A migração do esquema 1 cria um backup consistente antes da alteração. Arquivos desconhecidos, futuros, vazios ou inválidos são preservados e recusados. Desde a 2.1.2 há expurgo e retenção automática opcional, com backup antes da exclusão; não há reparo automático.
 
 O banco local não é criptografado. Comunidades, senhas e referências secretas não são armazenadas; opções e campos do inventário usam listas permitidas e metadados filtrados. O inventário e os backups contêm endereços e informações da rede. Demonstração e autoverificação não abrem o histórico pessoal.
 
@@ -48,7 +51,7 @@ O backup reúne todas as sessões e reservas. A restauração substitui esse con
 
 - Até 4.096 alvos e 16 MiB de snapshot por sessão; banco limitado a 256 MiB.
 - A interface lista até 200 coletas recentes; o backup preserva todas as sessões armazenadas.
-- Sem retenção automática, monitoramento agendado, certificação de IP livre ou homologação adicional de LLDP/CDP em rede real.
+- Retenção automática opcional desde 2.1.2 e agenda desde 2.1.1; sem certificação de IP livre ou homologação adicional de LLDP/CDP em rede real.
 - Esquema SQLite validado, sem importação de dumps SQL arbitrários.
 
 O [registro de validação](validation-2.0.11.md) descreve os testes de persistência, migração, isolamento, falhas, restauração e interface com arquivos temporários. O banco e seus arquivos auxiliares são excluídos do Git e dos ZIPs públicos.

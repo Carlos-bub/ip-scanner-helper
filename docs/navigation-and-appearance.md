@@ -1,5 +1,12 @@
 # Navegação e configurações — 2.1.0
 
+**Atualização 2.1.1:** a central ganhou a seção [Agenda](scheduling.md).
+Nessa entrega, o schema passou a 6, com migração de 1–5 e ativação explícita por sessão.
+As referências ao schema 5 abaixo registram a entrega original 2.1.0.
+
+**Atualização 2.1.2:** [retenção e manutenção do banco](database-maintenance.md)
+em Dados e arquivos, com schema atual 7 e migração de 1–6.
+
 O aplicativo abre no **Inventário**, com detalhes recolhidos. Quatro abas ficam
 no cabeçalho; a tabela conserva sua largura. Alternar páginas não inicia uma
 coleta, não cancela a sessão em andamento e não apaga seleção, filtros ou rolagem.
@@ -78,12 +85,12 @@ livre, ataque ou equipamento desconhecido confirmado.
 
 ## Próximos incrementos
 
-O escopo escolhido para esta entrega foi navegação e central de configurações.
-Agenda, bandeja, notificações, inicialização com Windows, escala própria da UI,
+O escopo escolhido para a 2.1.0 foi navegação e central de configurações.
+A agenda local foi entregue na 2.1.1. Bandeja, notificações, inicialização com Windows, escala própria da UI,
 regras personalizadas, tentativas de credenciais em cascata, SNMPv3, editor UDP,
 retenção/expurgo/VACUUM, webhooks, integrações e visualizador/pacote de diagnóstico
 continuam separados. Não há controles que aparentem executar esses recursos.
 
-A homologação em rede autorizada continua pendente. O próximo incremento
-funcional recomendado é agendamento local sem sobreposição; notificações só
-depois de definir tolerância, comparação de contextos e deduplicação.
+A homologação em rede autorizada continua pendente. Os próximos incrementos
+incluem bandeja e notificações, após definir tolerância, comparação de contextos
+e deduplicação. A agenda atual funciona somente com o aplicativo aberto.

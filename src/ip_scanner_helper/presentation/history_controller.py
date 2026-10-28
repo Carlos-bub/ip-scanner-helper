@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, Property, QTimer, Signal, Slot
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from ip_scanner_helper.domain.history import compare_sessions, address_rows
+from ip_scanner_helper.domain.history_maintenance import observation_age
 
 
 def _now():
@@ -32,12 +33,19 @@ def session_status(value):
 class HistoryController(QObject):
     stateChanged = Signal()
     notice = Signal(str, str)
+    confirmationRequested = Signal()
+    maintenanceRequested = Signal()
+    maintenanceCompleted = Signal(str)
 
-    def __init__(self, service, *, load_inventory, can_modify=lambda: True, parent=None):
+    def __init__(self, service, *, load_inventory, can_modify=lambda: True, retention_days=lambda: 0,
+                 aging_days=lambda: 15, parent=None):
         super().__init__(parent)
         self.service = service
         self._load_inventory = load_inventory
         self._can_modify = can_modify
+        self._retention_days = retention_days
+        self._aging_days = aging_days
+        self._retention_due = time.monotonic() + 60
         self._pending = {}
         self._deferred = OrderedDict()
         self._unsaved = OrderedDict()
@@ -51,7 +59,8 @@ class HistoryController(QObject):
                       "sessions": [], "selectedId": "", "selectedTitle": "", "sessionDetails": "",
                       "compareIds": [], "compareLabels": [], "diffRows": [], "addressRows": [],
                       "view": "sessions", "canLoad": False, "canReserve": False, "canRestore": False,
-                      "reservations": [], "dbPath": str(getattr(getattr(service, "store", None), "path", ""))}
+                      "reservations": [], "dbPath": str(getattr(getattr(service, "store", None), "path", "")),
+                      "databaseInfo": {}, "maintenancePreview": {}, "maintenanceStatus": ""}
         self.timer = QTimer(self)
         self.timer.setInterval(100)
         self.timer.timeout.connect(self.poll)
@@ -62,13 +71,18 @@ class HistoryController(QObject):
     def _initialized(self, result):
         self._ready = True
         self.refresh()
+        self.refreshDatabaseInfo()
 
     @Property("QVariantMap", notify=stateChanged)
     def state(self):
         state = dict(self._data)
-        state["canLoad"] = bool(self._selected and self._can_modify())
-        state["canReserve"] = bool(self._selected and self._environment() and self._can_modify())
-        state["canRestore"] = bool(self.service and not self._current and self._can_modify() and not self._deferred)
+        blocking = any(item[0] in ("restore", "maintain") for item in self._pending.values())
+        state["blocking"] = blocking
+        state["canMaintain"] = bool(self.service and self._ready and not self._closed and not self._current
+                                    and self._can_modify() and not self._deferred and not self._unsaved and not self._pending)
+        state["canLoad"] = bool(self._selected and self._can_modify() and not blocking)
+        state["canReserve"] = bool(self._selected and self._environment() and self._can_modify() and not blocking)
+        state["canRestore"] = bool(self.service and not self._current and self._can_modify() and not self._deferred and not blocking)
         state["restoring"] = any(item[0] == "restore" for item in self._pending.values())
         return state
 
@@ -104,6 +118,8 @@ class HistoryController(QObject):
             changed = True
             if error:
                 self._data["status"] = "Falha no histórico: " + str(error)
+                if action in ("maintain", "maintenance_preview"):
+                    self._data["maintenanceStatus"] = "Manutenção não concluída. Confira backups de recuperação, espaço livre, outras instâncias e a prévia."
                 if action == "save_session":
                     snapshot = pending[2]
                     if snapshot["id"] in self._unsaved or len(self._unsaved) < 8:
@@ -125,6 +141,12 @@ class HistoryController(QObject):
                 self._deferred.pop(identifier)
         if changed:
             self._publish()
+        if (self._retention_days() and time.monotonic() >= self._retention_due and self.state["canMaintain"]
+                and not self._data["maintenancePreview"]):
+            self._retention_due = time.monotonic() + 86400
+            self._data["maintenanceStatus"] = "Verificando coletas fora do prazo de retenção…"
+            if not self._request("maintain", "prune", self._retention_days(), callback=self._maintained):
+                self._retention_due = time.monotonic() + 3600
 
     def _save(self, snapshot):
         if self.service is None:
@@ -227,7 +249,7 @@ class HistoryController(QObject):
 
     @Slot()
     def loadSelected(self):
-        if self._selected is not None and self._can_modify():
+        if self.state["canLoad"]:
             self._loaded = deepcopy(self._selected)
             self._load_inventory(deepcopy(self._selected))
             self._data["status"] = "Inventário histórico aberto; nenhuma consulta de rede foi iniciada."
@@ -261,25 +283,27 @@ class HistoryController(QObject):
         if self._selected is None:
             return
         selected = deepcopy(self._selected)
-        def received(reservations):
-            self._data.update(view="addresses", reservations=reservations or [],
-                              addressRows=[dict(row, stateCode=row["state"], state=row["state_label"]) for row in address_rows(selected, reservations or [])],
-                              status="Estados da coleta selecionada; ausência de resposta não garante IP disponível.")
-        if environment := self._environment():
-            self._request("list_reservations", environment, callback=received)
-        else:
-            received([])
-            self._publish()
+        def received(context):
+            if self._selected is None or self._selected["id"] != selected["id"]:
+                return
+            reservations = context["reservations"]
+            rows = []
+            for row in address_rows(selected, reservations):
+                age = observation_age(context["observations"].get(row["ip"]), context["as_of"], self._aging_days())
+                rows.append(dict(row, stateCode=row["state"], state=row["state_label"], **age))
+            self._data.update(view="addresses", reservations=reservations, addressRows=rows,
+                              status="Idade dos registros até a data desta coleta, no histórico retido. Ausência de resposta não garante IP disponível.")
+        self._request("address_context", selected["id"], callback=received)
 
     @Slot(str, str, str)
     def saveReservation(self, ip, label, tags):
-        if self._can_modify() and (environment := self._environment()):
+        if self.state["canReserve"] and (environment := self._environment()):
             self._request("save_reservation", environment, ip, label, [item.strip() for item in tags.split(",") if item.strip()],
                           callback=lambda _: self.showAddresses())
 
     @Slot(str)
     def deleteReservation(self, ip):
-        if self._can_modify() and (environment := self._environment()):
+        if self.state["canReserve"] and (environment := self._environment()):
             self._request("delete_reservation", environment, ip, callback=lambda _: self.showAddresses())
 
     @Slot()
@@ -306,6 +330,78 @@ class HistoryController(QObject):
         self._data.update(selectedId="", selectedTitle="", sessionDetails="", diffRows=[], addressRows=[], view="sessions")
         self.notice.emit("Histórico restaurado", "Backup anterior: " + str(previous_backup))
         self.refresh()
+        self.refreshDatabaseInfo()
+
+    @Slot()
+    def refreshDatabaseInfo(self):
+        if self._ready and not self.state["blocking"]:
+            def received(info):
+                self._data["databaseInfo"] = info
+            self._request("database_info", callback=received)
+
+    @Slot(str)
+    def previewMaintenance(self, action):
+        if action not in ("prune", "reset") or not self.state["canMaintain"]:
+            return
+        days = self._retention_days() if action == "prune" else 0
+        if action == "prune" and not days:
+            self._data["maintenanceStatus"] = "Salve um prazo de retenção antes de revisar o expurgo."
+            self._publish()
+            return
+        def received(plan):
+            if action == "reset" and plan["running_count"]:
+                self._data["maintenanceStatus"] = "Há coletas sem encerramento registrado. Encerre as outras instâncias antes de zerar; registros antigos sem encerramento também são protegidos."
+                return
+            if action == "prune" and not plan["count"]:
+                self._data["maintenanceStatus"] = "Nenhuma coleta encerrada está fora do prazo de retenção."
+                return
+            self._data["maintenancePreview"] = plan
+            self._publish()
+            self.confirmationRequested.emit()
+        self._request("maintenance_preview", action, days, callback=received)
+
+    @Slot()
+    def cancelMaintenance(self):
+        self._data["maintenancePreview"] = {}
+        self._publish()
+
+    @Slot()
+    def confirmMaintenance(self):
+        plan = self._data["maintenancePreview"]
+        if not plan or not self.state["canMaintain"]:
+            self._data["maintenanceStatus"] = "Aguarde as operações terminarem e revise a manutenção novamente."
+            self.cancelMaintenance()
+            return
+        if plan["action"] == "prune" and plan["days"] != self._retention_days():
+            self._data["maintenanceStatus"] = "A retenção mudou. Revise o expurgo novamente."
+            self.cancelMaintenance()
+            return
+        self._data["maintenancePreview"] = {}
+        self.maintenanceRequested.emit()
+        self._data["maintenanceStatus"] = "Executando a manutenção confirmada…"
+        self._request("maintain", plan["action"], plan["days"], plan["revision"], callback=self._maintained)
+
+    @Slot()
+    def vacuum(self):
+        if self.state["canMaintain"]:
+            self.maintenanceRequested.emit()
+            self._data["maintenanceStatus"] = "Criando backup e otimizando o banco…"
+            self._request("maintain", "vacuum", callback=self._maintained)
+
+    def _maintained(self, result):
+        action = result["action"]
+        if action == "reset" or (action == "prune" and result["deleted"]):
+            self._loaded = self._selected = None
+            self._data.update(selectedId="", selectedTitle="", sessionDetails="", addressRows=[], diffRows=[],
+                              reservations=[], view="sessions")
+        text = (f"{result['deleted']} coletas removidas. Reservas e tags preservadas." if action != "vacuum"
+                else f"Banco otimizado: {result['size_bytes']} → {result['size_after']} bytes.")
+        if result.get("backup"):
+            text += " Backup de recuperação: " + result["backup"]
+        self._data["maintenanceStatus"] = text
+        self.maintenanceCompleted.emit(action)
+        self.refresh()
+        self.refreshDatabaseInfo()
 
     def close(self):
         if self._closed:

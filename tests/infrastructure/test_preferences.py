@@ -10,6 +10,30 @@ from ip_scanner_helper.infrastructure.preferences import JsonPreferencesStore, M
 
 
 class PreferencesStoreTests(unittest.TestCase):
+    def test_schema_six_migration_preserves_schedule_and_starts_with_retention_disabled(self):
+        original = '{"schema_version":6,"preferences":{"theme":"dark","schedule_interval_minutes":30}}'
+        self.write(original)
+        value = self.store.load()
+        self.assertEqual(value.history_retention_days, 0)
+        self.assertEqual(value.observation_aging_days, 15)
+        self.store.save(replace(value, history_retention_days=90))
+        self.assertEqual(self.store.migration_backup.read_text(encoding="utf-8"), original)
+        self.assertEqual(self.store.load().schedule_interval_minutes, 30)
+        self.assertEqual(self.store.load().history_retention_days, 90)
+
+    def test_schema_five_migration_preserves_theme_and_requires_explicit_activation(self):
+        original = '{"schema_version":5,"preferences":{"theme":"dark","workers":9,"credential_id":"' + 'a' * 32 + '"}}'
+        self.write(original)
+        preferences = self.store.load()
+        self.assertEqual(preferences.schedule_interval_minutes, 0)
+        self.store.save(replace(preferences, schedule_interval_minutes=30))
+        self.assertEqual(self.store.migration_backup.read_text(encoding="utf-8"), original)
+        restored = self.store.load()
+        self.assertEqual(restored.schedule_interval_minutes, 30)
+        self.assertEqual(restored.theme, "dark")
+        self.assertEqual(restored.workers, 9)
+        self.assertEqual(restored.credential_id, 'a' * 32)
+
     def test_schema_four_migration_keeps_exact_backup_and_adds_appearance(self):
         original = '{"schema_version":4,"preferences":{"workers":9,"credential_id":"' + 'b' * 32 + '"}}'
         self.write(original)
@@ -43,7 +67,7 @@ class PreferencesStoreTests(unittest.TestCase):
         self.store.save(expected)
         self.assertEqual(JsonPreferencesStore(self.path).load(), expected)
         payload = json.loads(self.path.read_text(encoding="utf-8"))
-        self.assertEqual(payload["schema_version"], 5)
+        self.assertEqual(payload["schema_version"], 7)
         self.assertEqual(set(payload["preferences"]), set(expected.to_dict()))
         self.assertFalse(list(self.path.parent.glob("*.tmp")))
 
@@ -96,7 +120,7 @@ class PreferencesStoreTests(unittest.TestCase):
         self.store.save(preferences)
         backup = self.store.migration_backup
         self.assertEqual(backup.read_text(encoding="utf-8"), original)
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["schema_version"], 5)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["schema_version"], 7)
         self.assertEqual(JsonPreferencesStore(self.path).load(), preferences)
         self.store.save(preferences)
         self.assertEqual(len(list(self.path.parent.glob("settings.v1-backup-*.json"))), 1)

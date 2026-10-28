@@ -6,6 +6,7 @@ Item {
     id: dialog
     signal opened()
     signal closed()
+    signal scheduleStartRequested()
     property string draftBaseline: ""
     property var locations: ({settings: "", database: "", logs: ""})
     function open() { opened(); }
@@ -18,11 +19,14 @@ Item {
                 probe_rate_limit: probeRate.text.trim() === "" ? -1 : Number(probeRate.text),
                 port_profile_id: profiles[profileCombo.currentIndex].id,
                 custom_port_profiles: profiles.filter(function(profile) { return !profile.builtin; }),
-                probe_timeouts: timeValues, theme: ["light", "dark", "system"][themeChoice.currentIndex]};
+                probe_timeouts: timeValues, theme: ["light", "dark", "system"][themeChoice.currentIndex],
+                schedule_interval_minutes: [0, 15, 30, 60, 360, 1440][schedulePane.intervalIndex],
+                history_retention_days: [0, 30, 60, 90, 180, 365][databasePane.retentionIndex],
+                observation_aging_days: [15, 30, 60, 90][databasePane.agingIndex]};
     }
     function hasChanges() { return draftBaseline.length > 0 && JSON.stringify(draftPayload()) !== draftBaseline; }
     function saveDraft() {
-        if (scanner.applyPreferences(draftPayload())) { draftBaseline = JSON.stringify(draftPayload()); showError = false; return true; }
+        if (scanner.applyPreferences(draftPayload())) { draftBaseline = JSON.stringify(draftPayload()); showError = false; schedulePane.actionError = ""; databasePane.actionError = ""; return true; }
         showError = true;
         return false;
     }
@@ -68,6 +72,11 @@ Item {
         let draft = scanner.preferencesDraft();
         locations = scanner.storageInfo();
         themeChoice.currentIndex = Math.max(0, ["light", "dark", "system"].indexOf(draft.theme));
+        schedulePane.intervalIndex = Math.max(0, [0, 15, 30, 60, 360, 1440].indexOf(draft.schedule_interval_minutes));
+        schedulePane.actionError = "";
+        databasePane.retentionIndex = Math.max(0, [0, 30, 60, 90, 180, 365].indexOf(draft.history_retention_days));
+        databasePane.agingIndex = Math.max(0, [15, 30, 60, 90].indexOf(draft.observation_aging_days));
+        databasePane.actionError = "";
         mode.currentIndex = draft.mode === "Rápido" ? 0 : 1;
         workers.text = String(draft.workers);
         timeout.text = String(draft.target_timeout);
@@ -94,7 +103,7 @@ Item {
                 objectName: "preferencesSave"; text: "Salvar preferências"; variant: "primary"
                 visible: dialog.currentTab !== 3
                 onClicked: {
-                    if (dialog.saveDraft()) dialog.close();
+                    if (dialog.saveDraft() && dialog.currentTab !== 6 && dialog.currentTab !== 5) dialog.close();
                 }
             }
         }
@@ -105,7 +114,7 @@ Item {
                 Layout.preferredWidth: dialog.width < 1000 ? 160 : 200
                 Layout.fillHeight: true; spacing: 4
                 Repeater {
-                    model: [{tab:4, label:"Geral"}, {tab:0, label:"Varredura"}, {tab:1, label:"Portas TCP"},
+                    model: [{tab:4, label:"Geral"}, {tab:0, label:"Varredura"}, {tab:6, label:"Agenda"}, {tab:1, label:"Portas TCP"},
                             {tab:2, label:"Tempos"}, {tab:3, label:"Cofre SNMP"}, {tab:5, label:"Dados e arquivos"}]
                     delegate: AppButton {
                         required property var modelData
@@ -259,30 +268,21 @@ Item {
                         Text { textFormat: Text.PlainText; text: "Posição e tamanho da janela, colunas, larguras e ordenação são lembrados automaticamente. O aplicativo abre no Inventário, com os detalhes recolhidos."; color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.Wrap }
                     }
                 }
-                ScrollView {
-                    id: storageScroll
-                    contentWidth: availableWidth; clip: true
-                    ColumnLayout {
-                        width: storageScroll.availableWidth; spacing: 16
-                        Text { textFormat: Text.PlainText; text: "Dados e arquivos locais"; color: Theme.ink; font.pixelSize: 18; font.weight: Font.DemiBold }
-                        Text { textFormat: Text.PlainText; text: "Histórico, preferências e credenciais ficam em arquivos separados."; color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                        Repeater {
-                            model: [{key:"database", label:"Banco de inventário"}, {key:"settings", label:"Preferências"}, {key:"logs", label:"Registro da aplicação"}]
-                            delegate: ColumnLayout {
-                                required property var modelData
-                                Layout.fillWidth: true; spacing: 6
-                                Text { textFormat: Text.PlainText; text: modelData.label; color: Theme.ink; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                Text { text: dialog.locations[modelData.key] || "Indisponível nesta execução"; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere }
-                                AppButton { objectName: "openFolder_" + modelData.key; text: "Abrir pasta"; enabled: !!dialog.locations[modelData.key]; onClicked: scanner.openStorageFolder(modelData.key) }
-                            }
-                        }
-                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            AppButton { objectName: "settingsBackup"; text: "Backup do banco"; enabled: scanner.history.state.enabled && !scanner.history.state.busy; onClicked: scanner.history.backup() }
-                            AppButton { objectName: "settingsRestore"; text: "Restaurar backup"; enabled: scanner.history.state.canRestore && !scanner.history.state.busy; onClicked: scanner.history.restore() }
-                        }
-                        Text { textFormat: Text.PlainText; text: "A restauração solicita confirmação e preserva o banco atual em um backup. Reservas e tags podem ser consultadas em IPAM e histórico."; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                DatabasePane {
+                    id: databasePane
+                    locations: dialog.locations
+                    onActionRequested: function(action) {
+                        actionError = "";
+                        if (dialog.hasChanges()) actionError = "Salve as preferências antes de executar a manutenção.";
+                        else if (action === "vacuum") scanner.history.vacuum();
+                        else scanner.history.previewMaintenance(action);
+                    }
+                }
+                SchedulePane {
+                    id: schedulePane
+                    onActivateRequested: {
+                        if (dialog.hasChanges()) actionError = "Salve as preferências antes de ativar a agenda.";
+                        else dialog.scheduleStartRequested();
                     }
                 }
             }

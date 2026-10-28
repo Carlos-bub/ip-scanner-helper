@@ -6,16 +6,19 @@ unrecognised file, and never infers that another process's session was stopped.
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import sqlite3
+import shutil
 import tempfile
 import threading
 import time
 from uuid import uuid4
 
 from ip_scanner_helper.domain.history import sanitize_reservation, sanitize_snapshot
+from ip_scanner_helper.domain.history_maintenance import expired_session, utc_date, validate_retention
 
 
 APPLICATION_ID = 0x49534848  # ISHH, independent of SQLite's schema version.
@@ -77,8 +80,9 @@ class SqliteHistoryStore:
     journal files instead of discarding another connection's pending work.
     """
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, clock=None):
         self.path = Path(path).expanduser().resolve()
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
         with _LOCKS_GUARD:
             self._lock = _LOCKS.setdefault(str(self.path).casefold(), threading.RLock())
         self.migration_backup = None
@@ -465,3 +469,144 @@ class SqliteHistoryStore:
                 return destination
             finally:
                 temporary.unlink(missing_ok=True)
+
+    def _info(self, connection):
+        pages = connection.execute("PRAGMA page_count").fetchone()[0]
+        page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+        free_pages = connection.execute("PRAGMA freelist_count").fetchone()[0]
+        return {"path": str(self.path), "size_bytes": self.path.stat().st_size,
+                "limit_bytes": MAX_DATABASE_BYTES,
+                "allocated_bytes": pages * page_size, "reusable_bytes": free_pages * page_size,
+                "session_count": connection.execute("SELECT COUNT(*) FROM sessions").fetchone()[0],
+                "reservation_count": connection.execute("SELECT COUNT(*) FROM reservations").fetchone()[0]}
+
+    def database_info(self):
+        with self._guard():
+            connection = self._current()
+            try:
+                return self._info(connection)
+            finally:
+                connection.close()
+
+    def _manifest(self, connection, action, days):
+        if action not in ("prune", "reset", "vacuum"):
+            raise ValueError("Operação de manutenção inválida.")
+        validate_retention(days)
+        if action == "prune" and not days:
+            raise ValueError("Selecione um prazo de retenção antes de expurgar.")
+        now = self._clock().isoformat()
+        revision = sha256(f"{action}:{days}:".encode())
+        selected = []
+        running = 0
+        for row_id, started, raw in connection.execute("SELECT id,started_at,snapshot FROM sessions ORDER BY id"):
+            value = self._snapshot(raw, row_id, started)
+            revision.update(raw.encode("utf-8"))
+            running += value["status"] == "running"
+            if action == "reset" or (action == "prune" and expired_session(value, days, now)):
+                selected.append(row_id)
+        # A deadline crossing between preview and confirmation changes this hash.
+        revision.update(_json(selected).encode())
+        return {"action": action, "days": days, "revision": revision.hexdigest(), "ids": selected,
+                "count": len(selected), "running_count": running, "as_of": now, **self._info(connection)}
+
+    def maintenance_preview(self, action, days=0):
+        with self._guard():
+            connection = self._current()
+            try:
+                connection.execute("BEGIN")
+                self._validate(connection, full=True)
+                result = self._manifest(connection, action, days)
+                result.pop("ids")
+                return result
+            finally:
+                connection.close()
+
+    def maintain(self, action, days=0, revision=None):
+        """Back up before deleting; preserve reservations and unclosed sessions.
+
+        A reset always requires an exact preview revision. Automatic retention
+        may omit it, but still runs in exclusive access and backs up first.
+        VACUUM runs outside a transaction while holding the exclusive connection.
+        """
+        if action == "reset" and (not isinstance(revision, str) or len(revision) != 64):
+            raise ValueError("Revise e confirme o histórico antes de zerar.")
+        with self._guard():
+            connection = self._current()
+            try:
+                connection.execute("PRAGMA locking_mode=EXCLUSIVE")
+                connection.execute("BEGIN EXCLUSIVE")
+                connection.commit()
+                self._validate(connection, full=True)
+                plan = self._manifest(connection, action, days)
+                if revision is not None and revision != plan["revision"]:
+                    raise HistoryStoreError("O histórico mudou. Atualize a prévia antes de confirmar.")
+                if action == "reset" and plan["running_count"]:
+                    raise HistoryBusyError("Há coletas sem encerramento registrado. O histórico não foi zerado.")
+                result = {key: plan[key] for key in ("action", "count", "running_count", "size_bytes")}
+                result.update(backup="", deleted=0)
+                if action != "vacuum" and not plan["ids"]:
+                    return result
+                if shutil.disk_usage(self.path.parent).free < 3 * plan["size_bytes"] + 1024 * 1024:
+                    raise HistoryStoreError("Não há espaço livre suficiente para manter o backup e executar a manutenção.")
+                backup = self.path.with_name(f"{self.path.stem}.pre-{action}-{uuid4().hex[:12]}.sqlite")
+                self._backup_locked(connection, backup)
+                result["backup"] = str(backup)
+                if action == "vacuum":
+                    deadline = time.monotonic() + 30
+                    connection.set_progress_handler(lambda: int(time.monotonic() >= deadline), 10000)
+                    try:
+                        connection.execute("VACUUM")
+                    finally:
+                        connection.set_progress_handler(None, 0)
+                    self._validate(connection, full=True)
+                else:
+                    with self._transaction(connection):
+                        connection.executemany("DELETE FROM sessions WHERE id=?", ((key,) for key in plan["ids"]))
+                    result["deleted"] = len(plan["ids"])
+                result["size_after"] = self.path.stat().st_size
+                return result
+            finally:
+                connection.close()
+
+    def address_context(self, session_id):
+        """Last recorded presence up to the selected session, within its environment.
+
+        Only actual device observations count; reservations do not provide a
+        presence timestamp. The record date is the session start, not an assumed
+        continuous uptime. Later sessions cannot rewrite an earlier view.
+        """
+        with self._guard():
+            connection = self._current()
+            try:
+                connection.execute("BEGIN")
+                row = connection.execute("SELECT started_at,snapshot FROM sessions WHERE id=?", (session_id,)).fetchone()
+                if row is None:
+                    raise HistoryStoreError("Coleta não encontrada.")
+                selected = self._snapshot(row[1], session_id, row[0])
+                context = selected["network_context"]
+                environment = context["environment_id"] if context["environment_reusable"] else None
+                as_of = selected["finished_at"] or selected["started_at"]
+                targets = set(selected["targets"])
+                records = {}
+                for key, started, raw in connection.execute("SELECT id,started_at,snapshot FROM sessions"):
+                    sample = self._snapshot(raw, key, started)
+                    other = sample["network_context"]
+                    if key != session_id and (not environment or not other["environment_reusable"]
+                                               or other["environment_id"] != environment):
+                        continue
+                    instant = utc_date(started)
+                    end = utc_date(sample["finished_at"] or started)
+                    if max(instant, end) > utc_date(as_of):
+                        continue
+                    for device in sample["devices"]:
+                        ip = device["ip"]
+                        if ip in targets and (ip not in records or instant > utc_date(records[ip])):
+                            records[ip] = started
+                reservations = []
+                if environment:
+                    for ip, label, tags in connection.execute(
+                            "SELECT ip,label,tags FROM reservations WHERE environment_id=? ORDER BY ip", (environment,)):
+                        reservations.append(sanitize_reservation(environment, ip, label, json.loads(tags)))
+                return {"as_of": as_of, "observations": records, "reservations": reservations}
+            finally:
+                connection.close()

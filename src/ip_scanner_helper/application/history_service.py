@@ -23,7 +23,8 @@ class HistoryActionError(ValueError):
 
 
 _ACTIONS = frozenset(("initialize", "save_session", "list_sessions", "load_session", "list_reservations",
-                      "save_reservation", "delete_reservation", "backup", "restore"))
+                      "save_reservation", "delete_reservation", "backup", "restore", "database_info",
+                      "maintenance_preview", "maintain", "address_context"))
 logger = logging.getLogger(__name__)
 
 
