@@ -25,6 +25,8 @@ from ip_scanner_helper.application.timing import DEFAULT_TIMEOUTS, ProbeContext,
 from ip_scanner_helper.infrastructure.network.tcp_probe import scan_tcp_ports
 from ip_scanner_helper.infrastructure.network.windows_network import get_ipv4_arp_table, ping_ipv4
 from ip_scanner_helper.infrastructure.network.windows_dns import query_ptr
+from ip_scanner_helper.infrastructure.network.mdns_llmnr import build_reverse_ptr_query, parse_dns_name_response
+from ip_scanner_helper.domain.names import LocalName
 
 from ip_scanner_helper.infrastructure.network.snmp import (encode_oid as encode_oid_value, encode_tlv, build_request, query, SnmpError)
 
@@ -282,8 +284,80 @@ class NetworkResolver:
             return sock.recv(65535)
 
     @staticmethod
+    def _tcp_dns_exchange(ip, port, payload, timeout, *, context=None):
+        """Length-prefixed DNS/LLMNR over TCP, bounded across fragmented reads."""
+        context = operation_context(timeout, context)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            if port == 5355:
+                # RFC 4795 section 2.5: scope TCP LLMNR to this link, including
+                # the SYN. Setting this after create_connection would be late.
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, 1)
+            sock.settimeout(context.timeout(timeout))
+            sock.connect((ip, port))
+            sock.settimeout(context.timeout(timeout))
+            sock.sendall(struct.pack("!H", len(payload)) + payload)
+
+            def read_exact(size):
+                chunks = bytearray()
+                while len(chunks) < size:
+                    sock.settimeout(context.timeout(timeout))
+                    chunk = sock.recv(size - len(chunks))
+                    if not chunk:
+                        raise OSError("Resposta DNS TCP interrompida")
+                    chunks.extend(chunk)
+                return bytes(chunks)
+
+            length = struct.unpack("!H", read_exact(2))[0]
+            if length < 12:
+                raise ValueError("Resposta DNS TCP inválida")
+            return read_exact(length)
+
+    @staticmethod
+    def query_mdns(ip, timeout=DEFAULT_TIMEOUTS.netbios, *, context=None):
+        """Consulta reversa mDNS (RFC 6762, UDP 5353) para equipamentos Apple, Linux, IoT e impressoras."""
+        context = operation_context(timeout, context, factor=1)
+        try:
+            query = build_reverse_ptr_query(ip, transaction_id=0x4D44, unicast_response=False)
+            data = NetworkResolver._udp_exchange(ip, 5353, query, timeout, context=context)
+            return parse_dns_name_response(data, expected_ip=ip, expected_id=0x4D44)
+        except (OSError, ValueError):
+            context.check()
+            logger.debug("Sonda mDNS sem resposta válida: %s", ip, exc_info=True)
+        return None
+
+    @staticmethod
+    def query_llmnr(ip, timeout=DEFAULT_TIMEOUTS.netbios, *, context=None):
+        """Consulta reversa LLMNR unicast via TCP (RFC 4795, seção 2.4)."""
+        context = operation_context(timeout, context, factor=1)
+        try:
+            query = build_reverse_ptr_query(ip, transaction_id=0x4C4C, unicast_response=False)
+            data = NetworkResolver._tcp_dns_exchange(ip, 5355, query, timeout, context=context)
+            # Zero RR TTL means use this answer now without caching it. Unlike
+            # an mDNS goodbye, it does not withdraw an LLMNR name.
+            return parse_dns_name_response(data, expected_ip=ip, expected_id=0x4C4C, allow_zero_ttl=True)
+        except (OSError, ValueError):
+            context.check()
+            logger.debug("Sonda LLMNR sem resposta válida: %s", ip, exc_info=True)
+        return None
+
+    @staticmethod
+    def query_multicast_name(ip, timeout=DEFAULT_TIMEOUTS.netbios, *, context=None):
+        """Try targeted mDNS/LLMNR, reserving time for the second fallback."""
+        context = operation_context(timeout, context, factor=1)
+        step_timeout = min(timeout, context.remaining() / 2)
+        try:
+            name = NetworkResolver.query_mdns(ip, timeout=step_timeout, context=context.child(step_timeout))
+        except ProbeTimeout:
+            context.check()
+            name = None
+        if name:
+            return LocalName(name, "mDNS")
+        name = NetworkResolver.query_llmnr(ip, timeout=min(timeout, context.remaining()), context=context)
+        return LocalName(name, "LLMNR") if name else None
+
+    @staticmethod
     def query_netbios(ip, timeout=DEFAULT_TIMEOUTS.netbios, *, context=None):
-        """Consulta de alta velocidade NetBIOS Name Service (UDP 137)."""
+        """Consulta de alta velocidade NetBIOS (UDP 137) com fallback automático para mDNS/LLMNR."""
         context = operation_context(timeout, context, factor=1)
         try:
             query = (
@@ -292,11 +366,9 @@ class NetworkResolver:
                 b'\x41\x41\x41\x41\x41\x41\x41\x41\x41\x41\x41\x41\x41\x41'
                 b'\x41\x41\x41\x41\x41\x00\x00\x21\x00\x01'
             )
-            data = NetworkResolver._udp_exchange(ip, 137, query, timeout, context=context)
-            if data[:2] != query[:2]:
-                return None
-
-            if len(data) > 56:
+            nb_timeout = min(timeout, context.remaining() / 3)
+            data = NetworkResolver._udp_exchange(ip, 137, query, nb_timeout, context=context.child(nb_timeout))
+            if data[:2] == query[:2] and len(data) > 56:
                 num_names = data[56]
                 for i in range(num_names):
                     offset = 57 + i * 18
@@ -308,11 +380,13 @@ class NetworkResolver:
                         if name_type in (0x00, 0x20) and not is_group:
                             name = name_bytes.decode('latin1', errors='ignore').strip()
                             if name:
-                                return name
+                                return LocalName(name, "NetBIOS")
+        except ProbeTimeout:
+            context.check()
         except (OSError, ValueError):
             context.check()
-            logger.debug("Sonda sem resposta válida: %s", ip, exc_info=True)
-        return None
+            logger.debug("Sonda NetBIOS sem resposta válida: %s", ip, exc_info=True)
+        return NetworkResolver.query_multicast_name(ip, timeout=timeout, context=context)
 
     @staticmethod
     def query_dns_ptr(ip, timeout=DEFAULT_TIMEOUTS.dns_ptr, *, context=None):

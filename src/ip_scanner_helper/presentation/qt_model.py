@@ -1,13 +1,17 @@
 """Virtualized QML table backed by the existing inventory records."""
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+from ip_scanner_helper.domain.inventory import collection_state, display_name
+from ip_scanner_helper.domain.preferences import DEFAULT_VISIBLE_COLUMNS
 
 COLUMNS = (
     ("ip", "Endereço IP", 140), ("nome", "Nome / identificação", 240),
-    ("fabricante", "Fabricante", 190), ("tipo", "Categoria", 190),
+    ("tipo", "Categoria", 170), ("status", "Estado da coleta", 180),
+    ("usuarios_windows", "Usuários observados", 240),
+    ("fabricante", "Fabricante", 190),
     ("latencia", "Latência", 110), ("mac", "Endereço MAC", 170),
     ("origem", "Origem do nome", 180), ("portas", "Portas / serviços", 260),
-    ("confianca", "Confiança da categoria", 180),
+    ("confianca", "Confiança da categoria", 180), ("so_estimado", "Hipótese de SO (TTL)", 190),
 )
 
 
@@ -19,7 +23,7 @@ class InventoryModel(QAbstractTableModel):
         super().__init__(parent)
         self.records = []
         self.widths = {key: float(width) for key, _, width in COLUMNS}
-        self.columns = [column for column in COLUMNS if column[0] != "portas" and column[0] != "confianca"]
+        self.columns = [column for column in COLUMNS if column[0] in DEFAULT_VISIBLE_COLUMNS]
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.records)
@@ -36,6 +40,10 @@ class InventoryModel(QAbstractTableModel):
         device = self.records[index.row()]
         key = self.columns[index.column()][0]
         if role == Qt.ItemDataRole.DisplayRole:
+            if key == "nome":
+                return display_name(device)
+            if key == "status":
+                return collection_state(device)
             return str(device.get(key, "Não disponível"))
         if role == self.IpRole:
             return device["ip"]

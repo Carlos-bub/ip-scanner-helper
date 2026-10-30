@@ -10,6 +10,7 @@ from ip_scanner_helper.application.observations import ProbeRecorder, ScanCancel
 from ip_scanner_helper.application.ports import NetworkProbe
 from ip_scanner_helper.domain.classification import classify_device, estimate_os_from_ttl
 from ip_scanner_helper.domain.network_context import NetworkContext
+from ip_scanner_helper.domain.names import LocalName
 from ip_scanner_helper.domain.port_profiles import PortProfile, STANDARD_PROFILE
 from ip_scanner_helper.application.errors import ProbeTimeout, ScanIncomplete, TargetBudgetExceeded
 from ip_scanner_helper.application.timing import DEFAULT_TIMEOUTS, ProbeContext, ScanTimeouts
@@ -59,6 +60,7 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
     mac, latency, ttl = None, None, None
     ports, port_numbers = [], set()
     snmp_name = snmp_descr = snmp_source = dns = netbios = None
+    netbios_source = "NetBIOS"
     pjl = onvif = sip = rdp = ssl_cn = web = ssh = ftp = ssdp = None
     budget = ProbeContext.target(options.timeouts.target_s, cancelled, clock=clock)
     completed_probes = set()
@@ -139,7 +141,14 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
             return None
         dns = probe("dns_ptr", resolver.query_dns_ptr, ip)
         # PTR and NetBIOS are independent evidence; the per-target budget applies.
-        netbios = probe("netbios", resolver.query_netbios, ip)
+        local_name = probe("netbios", resolver.query_netbios, ip)
+        if isinstance(local_name, LocalName):
+            netbios, netbios_source = local_name.name, local_name.source
+        else:
+            # Compatibility with existing injected probes; production returns
+            # the actual protocol rather than inferring it from a .local suffix.
+            netbios = local_name
+            netbios_source = "mDNS (.local)" if (netbios or "").rstrip(".").casefold().endswith(".local") else "NetBIOS"
         if options.mode == "Completo":
             if 9100 in port_numbers:
                 pjl = probe("pjl", resolver.query_pjl_printer_model, ip)
@@ -173,7 +182,7 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
         mac_source = "Cache ARP; endereço não reconfirmado"
     vendor, _ = identificar_fabricante_e_tipo(mac)
     candidates = [(snmp_name, snmp_source), (dns, "DNS reverso (PTR)"),
-                  (netbios, "NetBIOS"), (rdp, "Certificado RDP"), (web, "Título Web"),
+                  (netbios, netbios_source), (rdp, "Certificado RDP"), (web, "Título Web"),
                   (pjl, "Modelo PJL"), (onvif, "ONVIF"), (sip, "SIP"),
                   (ssdp, "SSDP"), (ssl_cn, "Certificado TLS"),
                   (ssh, "Banner SSH"), (ftp, "Banner FTP")]
@@ -182,7 +191,7 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
     kind, confidence, reason = classify_device(
         snmp_descr, port_numbers, pjl, onvif, sip,
         ssh=ssh, web=web, ftp=ftp, ssdp=ssdp, netbios=netbios, dns=dns,
-        rdp=rdp, ssl_cn=ssl_cn,
+        rdp=rdp, ssl_cn=ssl_cn, local_name_source=netbios_source,
         # A display name can be a Web title/model/banner, not a hostname.
         name=snmp_name,
         vendor=vendor,
@@ -210,5 +219,6 @@ def _scan_device(ip, options, cancelled, arp_cache, probe, on_discovery, resolve
         "visto_em": datetime.now(timezone.utc).isoformat(),
         "snmp_descr": snmp_descr or "Não disponível", "ssl_cn": rdp or ssl_cn or "Não disponível",
         "web_title": web or "Não disponível", "netbios_name": netbios or "Não disponível",
+        "local_name_source": netbios_source if netbios else "Não disponível",
         "dns_ptr": dns or "Não disponível",
     }

@@ -60,8 +60,8 @@ class ScheduleController(QObject):
     def _busy(self):
         c = self.scanner
         return (c._closed or c._data["scanning"] or c._data["stopping"] or bool(getattr(c.service, "running", False))
-                or c._data["interfacesBusy"] or c._data["switchBusy"] or c._data["l2Busy"]
-                or c._history.state["blocking"])
+                or c._data["interfacesBusy"] or c._data["switchBusy"] or c._data["l2Busy"] or c._data["wolBusy"]
+                or c._history.state["blocking"] or c.operations.state["windowsBusy"])
 
     @Slot(str, result=bool)
     def activate(self, community):

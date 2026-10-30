@@ -6,7 +6,9 @@ Item {
     id: dialog
     signal opened()
     signal closed()
-    property bool heatmap: false
+    signal addressesRequested()
+    property bool addressesMode: false
+    property bool heatmap: true
     function open() { opened(); }
     function close() { closed(); }
     objectName: "historyDialog"
@@ -27,20 +29,26 @@ Item {
         spacing: 12
         RowLayout {
             Layout.fillWidth: true
-            Text { textFormat: Text.PlainText; text: "IPAM e histórico"; font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.ink; Layout.fillWidth: true }
-            AppButton { objectName: "historyBackup"; text: "Backup"; enabled: dialog.snapshot.enabled && !dialog.snapshot.busy; onClicked: dialog.history.backup() }
-            AppButton { objectName: "historyRestore"; text: "Restaurar"; enabled: dialog.snapshot.canRestore && !dialog.snapshot.busy; onClicked: dialog.history.restore() }
+            Text { textFormat: Text.PlainText; text: dialog.addressesMode ? "Endereços IP" : "Histórico"; font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.ink; Layout.fillWidth: true }
         }
         Text { textFormat: Text.PlainText;
             Layout.fillWidth: true
-            text: "Consulte coletas anteriores e acompanhe alterações no mesmo ambiente."
+            text: dialog.addressesMode ? "Consulte a ocupação observada e gerencie reservas da coleta selecionada." : "Abra coletas anteriores e compare alterações no mesmo ambiente."
             font.pixelSize: 12; color: Theme.muted; wrapMode: Text.Wrap
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             AppButton { objectName: "historyRefresh"; text: "Atualizar"; enabled: dialog.snapshot.enabled && !dialog.snapshot.busy; onClicked: dialog.history.refresh() }
-            AppButton { objectName: "historyLoad"; text: "Abrir inventário"; variant: "primary"; enabled: dialog.snapshot.canLoad && !dialog.snapshot.busy; onClicked: { dialog.history.loadSelected(); dialog.close(); } }
-            AppButton { objectName: "historyAddresses"; text: "Endereços da faixa"; enabled: dialog.snapshot.selectedId.length > 0 && !dialog.snapshot.busy; onClicked: dialog.history.showAddresses() }
+            AppCombo {
+                visible: dialog.addressesMode; Layout.fillWidth: true
+                model: dialog.snapshot.sessions.map(function(item) { return item.title + " · " + item.subtitle; })
+                currentIndex: dialog.snapshot.sessions.findIndex(function(item) { return item.id === dialog.snapshot.selectedId; })
+                displayText: currentIndex >= 0 ? currentText : "Selecione uma coleta para consultar os endereços"
+                enabled: !dialog.snapshot.busy
+                onActivated: { if (currentIndex >= 0) dialog.history.selectSession(dialog.snapshot.sessions[currentIndex].id); }
+            }
+            AppButton { objectName: "historyLoad"; text: "Abrir nos dispositivos"; visible: !dialog.addressesMode; variant: "primary"; enabled: dialog.snapshot.canLoad && !dialog.snapshot.busy; onClicked: { dialog.history.loadSelected(); dialog.close(); } }
+            AppButton { objectName: "historyAddresses"; text: "Ver endereços IP"; visible: !dialog.addressesMode; enabled: dialog.snapshot.selectedId.length > 0 && !dialog.snapshot.busy; onClicked: dialog.addressesRequested() }
             Item { Layout.fillWidth: true }
             BusyIndicator { running: dialog.snapshot.busy; visible: running; Layout.preferredWidth: 26; Layout.preferredHeight: 26 }
         }
@@ -48,6 +56,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 18
             ColumnLayout {
+                visible: !dialog.addressesMode
                 Layout.preferredWidth: dialog.width < 1000 ? 220 : 260
                 Layout.fillHeight: true; spacing: 8
                 Text { textFormat: Text.PlainText; text: "COLETAS"; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 1; color: Theme.muted }
@@ -82,11 +91,12 @@ Item {
                     }
                 }
             }
-            Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: Theme.border }
+            Rectangle { visible: !dialog.addressesMode; Layout.fillHeight: true; implicitWidth: 1; color: Theme.border }
             ColumnLayout {
                 Layout.fillWidth: true; Layout.fillHeight: true; spacing: 10
-                Text { text: dialog.snapshot.selectedTitle || "Selecione uma coleta"; textFormat: Text.PlainText; color: Theme.ink; font.pixelSize: 15; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+                Text { text: dialog.snapshot.selectedTitle || "Selecione uma coleta"; visible: !dialog.addressesMode; textFormat: Text.PlainText; color: Theme.ink; font.pixelSize: 15; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
                 RowLayout {
+                    visible: !dialog.addressesMode
                     Layout.fillWidth: true; spacing: 8
                     AppCombo {
                         id: comparisonBox
@@ -117,7 +127,7 @@ Item {
                 }
                 StackLayout {
                     Layout.fillWidth: true; Layout.fillHeight: true
-                    currentIndex: dialog.snapshot.view === "diff" ? 1 : dialog.snapshot.view === "addresses" ? 2 : 0
+                    currentIndex: dialog.addressesMode ? 2 : dialog.snapshot.view === "diff" ? 1 : 0
                     ScrollView {
                         id: summary
                         contentWidth: availableWidth; clip: true
@@ -164,6 +174,7 @@ Item {
                     }
                     ColumnLayout {
                         spacing: 9
+                        Text { visible: !dialog.snapshot.selectedId.length; text: "Faça uma coleta ou selecione uma sessão salva para consultar a faixa."; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.Wrap; Layout.fillWidth: true }
                         Text { text: "Estados desta coleta. Um endereço sem observação não está confirmado como livre."; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap }
                         RowLayout {
                             Layout.fillWidth: true; spacing: 8

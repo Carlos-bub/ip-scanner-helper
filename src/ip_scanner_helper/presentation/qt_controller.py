@@ -6,10 +6,11 @@ from dataclasses import replace
 from ipaddress import IPv4Address
 import json
 import logging
+import os
 from pathlib import Path
 from queue import Empty, Queue
+import shutil
 import subprocess
-import tempfile
 from threading import Thread, Event
 import time
 from uuid import uuid4
@@ -20,18 +21,22 @@ from PySide6.QtWidgets import QFileDialog
 
 from ip_scanner_helper.domain.inventory import (
     device_quick_actions,
+    collection_state,
+    display_name,
     identity_source,
     inventory_metrics,
     matches_device,
     sorted_devices,
 )
 from ip_scanner_helper.domain.classification import estimate_os_from_ttl
+from ip_scanner_helper.domain.scan_summary import collection_summary
+from ip_scanner_helper.domain.wol import prepare_wake_target
 from ip_scanner_helper.domain.topology import build_topology_graph
 from ip_scanner_helper.application.scan_service import ScanService
 from ip_scanner_helper.application.ports import DesktopServices, PreferencesStore, CredentialVault
 from ip_scanner_helper.domain.credentials import CredentialError
 from ip_scanner_helper.domain.l2 import correlate_neighbors, neighbor_summary, STATUS_LABELS
-from ip_scanner_helper.domain.preferences import Preferences
+from ip_scanner_helper.domain.preferences import DEFAULT_VISIBLE_COLUMNS, Preferences
 from ip_scanner_helper.domain.network_context import NetworkContext
 from ip_scanner_helper.domain.port_profiles import BUILTIN_PROFILES, PortProfile
 from ip_scanner_helper.domain.scan_policy import PROBE_TIMEOUT_DEFAULTS
@@ -42,6 +47,8 @@ from ip_scanner_helper.domain.targets import parse_targets
 from ip_scanner_helper.presentation.qt_model import COLUMNS, InventoryModel
 from ip_scanner_helper.presentation.history_controller import HistoryController, session_status
 from ip_scanner_helper.presentation.schedule_controller import ScheduleController
+from ip_scanner_helper.presentation.operations_controller import OperationsController
+from ip_scanner_helper.presentation.recognition_controller import RecognitionController
 
 logger = logging.getLogger(__name__)
 CATEGORIES = {"Todas as categorias": "TODOS", "Infraestrutura": "SWITCH", "Estações": "ESTACAO",
@@ -58,7 +65,8 @@ class ScannerController(QObject):
 
     def __init__(self, service: ScanService, desktop: DesktopServices, *, demo=False, auto_discover=True,
                  preferences: Preferences | None = None, preferences_store: PreferencesStore | None = None,
-                 credential_vault: CredentialVault | None = None, history_service=None, parent=None):
+                 credential_vault: CredentialVault | None = None, history_service=None, operations_repository=None,
+                 windows_administration=None, parent=None):
         super().__init__(parent)
         self.demo = demo
         self._preferences = Preferences() if demo else (preferences or Preferences())
@@ -91,7 +99,7 @@ class ScannerController(QObject):
         self._closed = False
         self._data = {
             "demo": demo, "target": "192.0.2.0/28" if demo else self._preferences.last_target, "scanning": False, "stopping": False,
-            "status": "Pronto para iniciar", "progress": 0.0, "completed": 0, "total": 0,
+            "status": "Pronto para iniciar", "progress": 0.0, "completed": 0, "total": 0, "wolBusy": False,
             "elapsed": "00:00", "errorCount": 0, "errorsText": "Nenhum erro nesta execução.",
             "interfaceLabels": [], "interfaceIndex": -1, "interfacesBusy": False,
             "categories": list(CATEGORIES), "detailsOpen": False, "selectedIp": "", "selected": {},
@@ -101,7 +109,7 @@ class ScannerController(QObject):
             "switchCancellable": False,
             "l2Busy": False, "l2Status": "", "l2Neighbors": [], "l2Vlans": [], "l2Coverage": [],
             "portsText": "", "viewMode": "inventory",
-            "scanMetrics": {},
+            "scanMetrics": {}, "scanSummary": "",
             "targetTimeout": self._preferences.target_timeout, "workers": self._preferences.workers,
             "probeRateLimit": self._preferences.probe_rate_limit,
             "mode": self._preferences.mode, "preferencesError": "", "environmentName": "", "networkContext": {},
@@ -112,6 +120,8 @@ class ScannerController(QObject):
             "vaultEnabled": self._vault is not None, "vaultError": "", "vaultStatus": "",
             "limitedCount": 0, "limitedTargetsText": "",
         }
+        self._operations = OperationsController(self, None if demo else operations_repository, windows_administration)
+        self._recognition = RecognitionController(self, None if demo else operations_repository)
         self._history = HistoryController(None if demo else history_service, load_inventory=self._load_history,
                                           can_modify=lambda: not self._closed and not self._data["scanning"] and not self._data["switchBusy"]
                                           and not self._data["l2Busy"] and not self._data["interfacesBusy"] and not bool(getattr(self.service, "running", False)),
@@ -152,10 +162,19 @@ class ScannerController(QObject):
     def scheduler(self):
         return self._scheduler
 
+    @Property(QObject, constant=True)
+    def operations(self):
+        return self._operations
+
+    @Property(QObject, constant=True)
+    def recognition(self):
+        return self._recognition
+
     def _load_history(self, snapshot):
         if self._data["scanning"] or self._data["switchBusy"] or self._data["l2Busy"]:
             return
         self._scheduler.pause("Histórico aberto. Ative a agenda novamente para retomar as coletas.")
+        self._operations.invalidate()
         self._session = None
         self._started = None
         self._jobs.pop("switch", None)
@@ -170,7 +189,7 @@ class ScannerController(QObject):
         coverage = snapshot["coverage"]
         self._data.update(viewMode="history", detailsOpen=False, selectedIp="", selected={},
                           status="Histórico · " + datetime.fromisoformat(snapshot["started_at"]).astimezone().strftime("%d/%m/%Y %H:%M") + " · " + session_status(snapshot["status"]),
-                          networkContext=deepcopy(self._inventory_context), scanMetrics={},
+                          networkContext=deepcopy(self._inventory_context), scanMetrics={}, scanSummary="",
                           completed=coverage["completed"], total=coverage["total"], errorCount=coverage["errors"],
                           progress=coverage["completed"] / max(1, coverage["total"]),
                           limitedCount=len(self._limited), errorsText="Consulte a cobertura da sessão no histórico.",
@@ -197,7 +216,7 @@ class ScannerController(QObject):
             self._selected_ip = ""
             self._data.update(status="Histórico zerado · pronto para nova coleta", viewMode="inventory", detailsOpen=False,
                               completed=0, total=0, progress=0, elapsed="00:00", errorCount=0, limitedCount=0,
-                              networkContext={}, switchRows=[], l2Neighbors=[], l2Vlans=[], l2Coverage=[], scanMetrics={},
+                              networkContext={}, switchRows=[], l2Neighbors=[], l2Vlans=[], l2Coverage=[], scanMetrics={}, scanSummary="",
                               errorsText="Nenhum erro nesta execução.", limitedTargetsText="", switchIp="", switchStatus="",
                               switchTitle="", l2Status="", updatedAt="", portsText="", scanTrigger="")
             self._refresh()
@@ -209,20 +228,21 @@ class ScannerController(QObject):
     def _refresh(self):
         self._data["inventoryRevision"] += 1
         self._device_positions = {record["ip"]: index for index, record in enumerate(self.devices)}
-        records = [d for d in self.devices if matches_device(d, self._search, self._category, self._quality)]
+        inventory = self._recognition.records(self.devices)
+        records = [d for d in self._operations.records(inventory) if matches_device(d, self._search, self._category, self._quality)]
         self.table.replace(sorted_devices(records, self._sort_key, self._reverse))
         if not any(d["ip"] == self._selected_ip for d in records):
             self._selected_ip = ""
             self._data["detailsOpen"] = False
-        self._data.update(visibleCount=len(records), deviceCount=len(self.devices), metrics=inventory_metrics(self.devices))
+        self._data.update(visibleCount=len(records), deviceCount=len(self.devices), metrics=inventory_metrics(inventory))
         self._selection()
         self._publish()
 
     def _selection(self):
-        device = next((dict(d) for d in self.devices if d["ip"] == self._selected_ip), {})
+        device = next((dict(d) for d in self.table.records if d["ip"] == self._selected_ip), {})
         if device:
             label, note = identity_source(device)
-            device.update(identitySource=label, identityNote=note)
+            device.update(identitySource=label, identityNote=note, displayName=display_name(device), collectionState=collection_state(device))
             if not device.get("so_estimado"):
                 device["so_estimado"] = estimate_os_from_ttl(device.get("ttl"))
             device["evidenciasTexto"] = "\n".join(map(str, device.get("evidencias", [])))
@@ -238,9 +258,11 @@ class ScannerController(QObject):
 
     @Slot(str)
     def setEnvironmentName(self, value):
-        if not self._data["scanning"]:
+        if not self._data["scanning"] and value != self._data["environmentName"]:
             self._data["environmentName"] = value
             self._scheduler.configuration_changed()
+            self._recognition.environment_changed()
+            self._operations.environment_changed()
 
     @Slot()
     def refreshCredentials(self):
@@ -418,7 +440,7 @@ class ScannerController(QObject):
     @Slot(result="QVariantMap")
     def topologySnapshot(self):
         # Built only for the visible topology page, never for each table update.
-        return build_topology_graph(self.devices, self._inventory_gateway)
+        return build_topology_graph(self._recognition.records(self.devices), self._inventory_gateway)
 
     @Slot(str)
     def selectDeviceByIp(self, ip):
@@ -521,6 +543,14 @@ class ScannerController(QObject):
         self.columnsChanged.emit()
         self._schedule_save()
 
+    @Slot()
+    def resetColumns(self):
+        self.table.set_columns(DEFAULT_VISIBLE_COLUMNS)
+        self._column_options()
+        self.columnsChanged.emit()
+        self._publish()
+        self._schedule_save()
+
     @Slot(int, float)
     def resizeColumn(self, column, width):
         if 0 <= column < len(self.table.columns) and 60 <= width <= 1200:
@@ -550,12 +580,12 @@ class ScannerController(QObject):
         except (ValueError, RuntimeError, CredentialError) as exc:
             self.notice.emit("Não foi possível iniciar", str(exc))
 
-    def _prepare_scan(self, community, workers, target_timeout):
-        targets = parse_targets(self._data["target"])
+    def _prepare_scan(self, community, workers, target_timeout, *, targets_override=None):
+        targets = parse_targets(self._data["target"]) if targets_override is None else list(targets_override)
         index = self._data["interfaceIndex"]
         interface = self._interfaces[index] if 0 <= index < len(self._interfaces) else None
         label = self._data["environmentName"].strip()
-        context = NetworkContext.for_scan(self._data["target"], interface, environment_label=label,
+        context = NetworkContext.for_scan(self._data["target"] if targets_override is None else "", interface, environment_label=label,
                                           environment_confirmed=bool(label))
         options = ScanOptions(community=self._community(community), workers=workers, mode=self._data.get("mode", "Completo"),
                               timeouts=ScanTimeouts(target_s=target_timeout, **dict(self._preferences.probe_timeouts)),
@@ -564,7 +594,11 @@ class ScannerController(QObject):
         return targets, options
 
     def _launch_scan(self, targets, options, *, trigger="manual"):
+        self._recognition.discard()
         self._session = self.service.start(targets, options)
+        self._operations.invalidate()
+        if trigger != "favorites":
+            self._operations._favorite_scan.clear()
         context = options.network_context
         self._inventory_context = context.snapshot(self._session, targets)
         self._inventory_gateway = context.gateway
@@ -580,7 +614,7 @@ class ScannerController(QObject):
         self._selected_ip = ""
         self._data.update(scanning=True, stopping=False, viewMode="inventory", detailsOpen=False, switchBusy=False, switchCancellable=False, switchRows=[],
                           l2Busy=False, l2Status="", l2Neighbors=[], l2Vlans=[], l2Coverage=[], progress=0.0,
-                          scanMetrics={}, targetTimeout=options.timeouts.target_s, workers=options.workers,
+                          scanMetrics={}, scanSummary="", targetTimeout=options.timeouts.target_s, workers=options.workers,
                           networkContext=deepcopy(self._inventory_context), limitedCount=0, limitedTargetsText="",
                           completed=0, total=len(targets), elapsed="00:00", errorCount=0,
                           errorsText="Nenhum erro nesta execução.", scanTrigger=trigger,
@@ -692,6 +726,7 @@ class ScannerController(QObject):
                                   total=payload["total"], errorCount=payload["errors"],
                                   progress=payload["completed"] / max(1, payload["total"]),
                                   status=status, scanMetrics=payload.get("metrics", {}),
+                                  scanSummary=collection_summary(self.devices, payload),
                                   updatedAt=datetime.now().astimezone().strftime("%H:%M"))
                 if self._started is not None:
                     elapsed = int(time.monotonic() - self._started)
@@ -727,7 +762,7 @@ class ScannerController(QObject):
     @Slot(str)
     def action(self, name):
         device = self._data["selected"]
-        if not device or self.demo:
+        if not device or self.demo or self._closed:
             return
         try:
             ip = str(IPv4Address(device["ip"]))
@@ -744,26 +779,102 @@ class ScannerController(QObject):
                 subprocess.Popen(["cmd.exe", "/c", "ping", "-t", ip], creationflags=subprocess.CREATE_NEW_CONSOLE)
             elif name == "ssh":
                 subprocess.Popen(["cmd.exe", "/k", "ssh", ip], creationflags=subprocess.CREATE_NEW_CONSOLE)
+            elif name == "tracert":
+                subprocess.Popen(["cmd.exe", "/k", "tracert", "-d", ip], creationflags=subprocess.CREATE_NEW_CONSOLE)
+            elif name in ("telnet", "ftp"):
+                program = shutil.which(name + ".exe")
+                if not program:
+                    self.notice.emit("Ferramenta indisponível", f"O cliente {name.upper()} não está instalado ou não está no PATH do Windows.")
+                    return
+                subprocess.Popen([program, ip], creationflags=subprocess.CREATE_NEW_CONSOLE)
             elif name == "smb":
                 subprocess.Popen(["explorer.exe", f"\\\\{ip}"])
             elif name == "wol":
-                if self.desktop.wake_on_lan is None:
-                    raise ValueError("Serviço Wake-on-LAN não disponível.")
-                mac = str(device.get("mac") or "")
-                normalized_mac = self.desktop.wake_on_lan(mac, ip)
-                self.notice.emit("Wake-on-LAN enviado", f"Pacote mágico UDP enviado em broadcast para {normalized_mac} ({ip}).")
+                self._wake_device(str(device.get("mac") or ""), ip)
+            elif name == "radmin":
+                self._open_radmin(ip)
         except (ValueError, OSError) as exc:
             self.notice.emit("Não foi possível executar a ação", str(exc))
 
+    def _open_radmin(self, ip):
+        radmin_path = shutil.which("radmin.exe")
+        if not radmin_path:
+            candidates = [
+                os.path.expandvars(r"%ProgramFiles(x86)%\Radmin Viewer 3\radmin.exe"),
+                os.path.expandvars(r"%ProgramFiles%\Radmin Viewer 3\radmin.exe"),
+                os.path.expandvars(r"%ProgramFiles(x86)%\Radmin\radmin.exe"),
+                os.path.expandvars(r"%ProgramFiles%\Radmin\radmin.exe"),
+                r"C:\Program Files (x86)\Radmin Viewer 3\radmin.exe",
+                r"C:\Program Files\Radmin Viewer 3\radmin.exe",
+            ]
+            for candidate in candidates:
+                if Path(candidate).is_file():
+                    radmin_path = candidate
+                    break
+        if not radmin_path:
+            self.notice.emit("Radmin Viewer não encontrado",
+                             f"O executável do Radmin Viewer (radmin.exe) não foi encontrado no sistema.\n\n"
+                             f"Instale o Radmin Viewer 3 para conectar diretamente a {ip}:4899.")
+            return
+        subprocess.Popen([radmin_path, f"/connect:{ip}:4899"])
+
+    def _wake_device(self, mac, ip):
+        if self._data["wolBusy"]:
+            return
+        sender = self.desktop.wake_on_lan
+        if sender is None:
+            raise ValueError("Serviço Wake-on-LAN não disponível.")
+        index = self._data["interfaceIndex"]
+        interface = self._interfaces[index] if 0 <= index < len(self._interfaces) else None
+        target = prepare_wake_target(mac, ip, interface)
+        self._data["wolBusy"] = True
+        self._publish()
+
+        def finished(result, error):
+            self._data["wolBusy"] = False
+            if self._closed:
+                return
+            self._publish()
+            if error or result:
+                self.notice.emit("Não foi possível executar a ação", error or result)
+            else:
+                self.notice.emit("Wake-on-LAN enviado",
+                                 f"Pacote para {target.mac} ({ip}) enviado de {target.source} "
+                                 f"via {interface.name}, broadcast {target.broadcast}. "
+                                 "O envio não confirma que o equipamento ligou.")
+
+        def send():
+            if self._closed:
+                return "Aplicativo encerrado antes do envio."
+            try:
+                sender(target.mac, ip, interface)
+            except (ValueError, OSError) as exc:
+                return str(exc)
+            return None
+
+        def checked(interfaces, error):
+            if self._closed:
+                self._data["wolBusy"] = False
+                return
+            index = self._data["interfaceIndex"]
+            selected = self._interfaces[index] if 0 <= index < len(self._interfaces) else None
+            if error or interface not in (interfaces or ()) or selected != interface:
+                finished(None, "A interface mudou ou está indisponível. Atualize as interfaces e tente novamente.")
+                return
+            self._async("wol", send, finished)
+
+        self._async("wol", self.desktop.discover_interfaces, checked)
+
     def export_to(self, path, kind):
+        records = self._recognition.records(self.devices)
         if kind == "csv":
-            self.desktop.export_csv(path, self.devices)
+            self.desktop.export_csv(path, records)
         elif kind == "json":
-            self.desktop.export_json(path, self.devices)
+            self.desktop.export_json(path, records)
         elif kind == "html":
-            Path(path).write_text(self.desktop.render_map(self.devices, self._inventory_gateway), encoding="utf-8")
+            Path(path).write_text(self.desktop.render_map(records, self._inventory_gateway), encoding="utf-8")
         elif kind in ("drawio", "xml", "dot"):
-            self.desktop.export_diagram(path, self.devices, self._inventory_gateway, kind)
+            self.desktop.export_diagram(path, records, self._inventory_gateway, kind)
         else:
             raise ValueError("Formato de exportação inválido.")
 
@@ -772,7 +883,6 @@ class ScannerController(QObject):
         if not self.devices:
             return
         formats = {"csv": ("inventario_rede.csv", "CSV (*.csv)"), "json": ("inventario_rede.json", "JSON (*.json)"),
-                   "html": ("topologia_rede.html", "HTML offline (*.html)"),
                    "drawio": ("topologia_rede.drawio", "Draw.io / Diagrams.net (*.drawio *.xml)"),
                    "dot": ("topologia_rede.dot", "Graphviz (*.dot)")}
         if kind not in formats:
@@ -786,17 +896,6 @@ class ScannerController(QObject):
             except (OSError, ValueError) as exc:
                 logger.exception("Falha na exportação")
                 self.notice.emit("Erro na exportação", str(exc))
-
-    @Slot()
-    def openMap(self):
-        if not self.devices:
-            return
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".html", prefix="ip-scanner-", encoding="utf-8", delete=False) as output:
-                output.write(self.desktop.render_map(self.devices, self._inventory_gateway))
-            QDesktopServices.openUrl(QUrl.fromLocalFile(output.name))
-        except OSError as exc:
-            self.notice.emit("Erro ao abrir o mapa", str(exc))
 
     @Slot(str)
     def mapSwitch(self, community):
@@ -953,6 +1052,8 @@ class ScannerController(QObject):
         if self._closed:
             return
         self._scheduler.close()
+        self._operations.close()
+        self._recognition.close()
         self.save_timer.stop()
         self.save_preferences()
         self._closed = True

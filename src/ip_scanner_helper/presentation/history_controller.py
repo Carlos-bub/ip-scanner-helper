@@ -53,6 +53,7 @@ class HistoryController(QObject):
         self._current = None
         self._loaded = None
         self._selected = None
+        self._address_view = False
         self._last_checkpoint = 0
         self._closed = False
         self._ready = False
@@ -248,6 +249,8 @@ class HistoryController(QObject):
                           view="sessions", diffRows=[], addressRows=[], reservations=[],
                           compareIds=[item["id"] for item in baselines],
                           compareLabels=[item["title"] + " · " + item["subtitle"] for item in baselines])
+        if self._address_view:
+            self.showAddresses()
 
     @Slot()
     def loadSelected(self):
@@ -279,6 +282,15 @@ class HistoryController(QObject):
     def _environment(self):
         context = self._selected.get("network_context", {}) if self._selected else {}
         return context.get("environment_id") if context.get("environment_confirmed") else None
+
+    @Slot(bool)
+    def setAddressView(self, enabled):
+        self._address_view = enabled
+        if enabled:
+            self.showAddresses()
+        elif self._data["view"] == "addresses":
+            self._data["view"] = "diff" if self._data["diffRows"] else "sessions"
+            self._publish()
 
     @Slot()
     def showAddresses(self):

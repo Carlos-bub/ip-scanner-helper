@@ -6,6 +6,7 @@ import "../../resources/templates/topology-layout.js" as Geometry
 Item {
     id: page
     signal inspectRequested(string ip)
+    signal exportRequested()
     property var graph: ({nodes: [], edges: [], groupings: {category: [], switch: []}})
     property var geometry: ({cards: [], width: 960, height: 300})
     property var treeLinks: []
@@ -25,25 +26,23 @@ Item {
     readonly property int cardCount: geometry.cards.length
 
     readonly property int totalNodes: (graph.nodes || []).length
-    readonly property int healthyCount: (graph.nodes || []).filter(function(n) { return nodeHealth(n) === "healthy"; }).length
-    readonly property int warningCount: (graph.nodes || []).filter(function(n) { return nodeHealth(n) !== "healthy"; }).length
-    readonly property int infraCount: (graph.nodes || []).filter(function(n) { return n.category === "infrastructure" || n.is_gateway; }).length
-    readonly property int l2EdgeCount: (graph.edges || []).length
 
     function nodeHealth(node) {
-        if (!node) return "healthy";
+        if (!node) return "unknown";
         if (node.state === "partial") return "warning";
         let ms = node.latencia_ms;
         if (typeof ms === "number" && !isNaN(ms)) {
             if (ms >= 80) return "critical";
             if (ms >= 20) return "warning";
+            return "healthy";
         }
-        return "healthy";
+        return "unknown";
     }
 
     function healthColor(stateStr) {
         if (stateStr === "critical") return Theme.danger;
         if (stateStr === "warning") return Theme.warning;
+        if (stateStr === "unknown") return Theme.disabledInk;
         return Theme.dark ? "#3fb950" : "#2da44e";
     }
 
@@ -173,9 +172,14 @@ Item {
         else viewport.requestPaint();
     }
 
+    function fitZoom() {
+        return Math.min(1.3, Math.max(1, viewport.width - 48) / Math.max(1, geometry.width),
+                        Math.max(1, viewport.height - 48) / Math.max(1, geometry.height));
+    }
+
     function fitAll() {
         if (viewport.width <= 0 || viewport.height <= 0) return;
-        zoom = Math.max(0.05, Math.min(1.3, Math.min((viewport.width - 48) / Math.max(1, geometry.width), (viewport.height - 48) / Math.max(1, geometry.height))));
+        zoom = fitZoom();
         panX = (viewport.width - geometry.width * zoom) / 2;
         panY = (viewport.height - geometry.height * zoom) / 2;
         viewport.requestPaint();
@@ -192,7 +196,7 @@ Item {
     }
 
     function zoomAt(factor, x, y) {
-        let next = Math.max(0.05, Math.min(3.2, zoom * factor)), ratio = next / zoom;
+        let next = Math.max(Math.min(0.05, fitZoom()), Math.min(3.2, zoom * factor)), ratio = next / zoom;
         panX = x - (x - panX) * ratio; panY = y - (y - panY) * ratio;
         zoom = next; viewport.requestPaint();
     }
@@ -247,92 +251,41 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true; spacing: 10
-            Text { textFormat: Text.PlainText; text: "Topologia NOC"; color: Theme.ink; font.pixelSize: 22; font.weight: Font.DemiBold }
-
-            RowLayout {
-                spacing: 6
-                Repeater {
-                    model: [
-                        {key: "all", label: "Todos (" + page.totalNodes + ")", dot: Theme.accent},
-                        {key: "healthy", label: "Saudáveis (" + page.healthyCount + ")", dot: Theme.dark ? "#3fb950" : "#2da44e"},
-                        {key: "warning", label: "Atenção (" + page.warningCount + ")", dot: Theme.warning},
-                        {key: "infra", label: "Infraestrutura (" + page.infraCount + ")", dot: "#356a78"},
-                        {key: "l2", label: "Links L2 (" + page.l2EdgeCount + ")", dot: "#4c8aab"}
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        height: 28
-                        implicitWidth: kpiRow.implicitWidth + 18
-                        radius: 14
-                        color: page.healthFilter === modelData.key ? Theme.selection : Theme.surface
-                        border.color: page.healthFilter === modelData.key ? Theme.accent : Theme.border
-                        border.width: page.healthFilter === modelData.key ? 1.5 : 1
-                        RowLayout {
-                            id: kpiRow
-                            anchors.centerIn: parent; spacing: 6
-                            Rectangle { width: 8; height: 8; radius: 4; color: modelData.dot }
-                            Text {
-                                textFormat: Text.PlainText
-                                text: modelData.label
-                                color: Theme.ink
-                                font.pixelSize: 11
-                                font.weight: page.healthFilter === modelData.key ? Font.DemiBold : Font.Normal
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                page.healthFilter = (page.healthFilter === modelData.key && modelData.key !== "all") ? "all" : modelData.key;
-                                page.arrange(true);
-                            }
-                        }
-                    }
-                }
-            }
-
+            Text { text: "Topologia"; color: Theme.ink; font.pixelSize: 20; font.weight: Font.DemiBold }
+            Text { text: page.totalNodes + " equipamentos · " + (scanner.state.networkContext.environment_label || "Coleta sem ambiente"); color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText }
             Item { Layout.fillWidth: true }
-            AppButton { objectName: "topologyExternal"; text: "Abrir mapa detalhado"; enabled: page.totalNodes > 0; onClicked: scanner.openMap() }
+            AppButton { text: "Exportar"; iconName: "export"; variant: "quiet"; enabled: page.totalNodes > 0 && !scanner.state.scanning; onClicked: page.exportRequested() }
         }
-
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             AppCombo {
-                id: grouping
-                objectName: "topologyGrouping"
-                model: ["Por categoria", "Por switch", "Radial (NOC)", "Malha"]
-                Layout.preferredWidth: 165
+                id: grouping; objectName: "topologyGrouping"
+                model: ["Por categoria", "Por switch", "Radial", "Malha"]
+                Layout.preferredWidth: 150
                 onActivated: { page.customPositions = ({}); page.arrange(true); }
             }
             AppField {
-                id: search
-                objectName: "topologySearch"
-                placeholderText: "Buscar IP, nome, fabricante, MAC ou categoria"
-                Layout.fillWidth: true
+                id: search; objectName: "topologySearch"
+                placeholderText: "Buscar equipamento"; Layout.fillWidth: true; Layout.minimumWidth: 150
                 onTextEdited: page.arrange(true)
             }
-            AppButton {
-                objectName: "topologyToggleLines"
-                text: page.showHierarchyLines ? "Linhas: ON" : "Linhas: L2"
-                hint: "Alternar linhas hierárquicas"
-                onClicked: { page.showHierarchyLines = !page.showHierarchyLines; viewport.requestPaint(); }
+            AppCombo {
+                Layout.preferredWidth: 155
+                model: ["Todos", "Infraestrutura", "Com relações L2"]
+                onActivated: { page.healthFilter = ["all", "infra", "l2"][currentIndex]; page.arrange(true); }
             }
-            AppButton {
-                objectName: "topologyResetLayout"
-                text: "Reorganizar"
-                hint: "Restaurar posições automáticas"
-                onClicked: { page.customPositions = ({}); page.selected = ({}); page.arrange(true); }
-            }
-            AppButton { objectName: "topologyRefresh"; text: "Atualizar"; onClicked: page.refresh(false) }
-            AppButton { objectName: "topologyZoomOut"; text: "−"; implicitWidth: 38; hint: "Reduzir"; onClicked: page.zoomAt(0.8, viewport.width / 2, viewport.height / 2) }
-            AppButton { objectName: "topologyZoomIn"; text: "+"; implicitWidth: 38; hint: "Ampliar"; onClicked: page.zoomAt(1.25, viewport.width / 2, viewport.height / 2) }
+            AppButton { objectName: "topologyOrganization"; text: "Organização"; variant: "quiet"; onClicked: mapOptions.popup() }
+            AppButton { objectName: "topologyZoomOut"; text: "−"; implicitWidth: 34; hint: "Diminuir zoom"; onClicked: page.zoomAt(1 / 1.2, viewport.width / 2, viewport.height / 2) }
+            AppButton { objectName: "topologyZoomIn"; text: "+"; implicitWidth: 34; hint: "Aumentar zoom"; onClicked: page.zoomAt(1.2, viewport.width / 2, viewport.height / 2) }
             AppButton { objectName: "topologyFit"; text: "Enquadrar"; onClicked: page.fitAll() }
         }
-
-        Text {
-            textFormat: Text.PlainText
-            text: "Clique em um grupo/switch para focar · Arraste qualquer cartão para reposicionar (estilo Zabbix) · Clique no fundo para limpar o foco"
-            color: Theme.muted; font.pixelSize: 11
+        AppMenu {
+            id: mapOptions
+            AppMenuItem { text: "Mostrar agrupamentos lógicos"; checkable: true; checked: page.showHierarchyLines; onTriggered: { page.showHierarchyLines = !page.showHierarchyLines; viewport.requestPaint(); } }
+            AppMenuItem { text: "Mostrar minimapa"; checkable: true; checked: page.showMinimap; onTriggered: page.showMinimap = !page.showMinimap }
+            AppMenuSeparator {}
+            AppMenuItem { text: "Restaurar posições"; onTriggered: { page.customPositions = ({}); page.selected = ({}); page.arrange(true); } }
+            AppMenuItem { objectName: "topologyRefresh"; text: "Atualizar mapa"; onTriggered: page.refresh(true) }
         }
 
         RowLayout {
@@ -409,7 +362,6 @@ Item {
                     onPaint: {
                         let ctx = getContext("2d"); ctx.reset(); ctx.clearRect(0, 0, width, height);
 
-                        // Subtle NOC dot grid background
                         ctx.save();
                         let gridStep = Math.max(22, 32 * page.zoom);
                         let startX = ((page.panX % gridStep) + gridStep) % gridStep;
@@ -431,7 +383,6 @@ Item {
                         if (hasFocus) related[page.selected.id] = true;
                         cards.forEach(function(card) { byId[card.id] = card; });
 
-                        // 1. Logical hierarchy connections (Gateway -> Infra/Groups -> Children)
                         if (page.showHierarchyLines) {
                             page.treeLinks.forEach(function(link) {
                                 let a = byId[link.from], b = byId[link.to];
@@ -458,7 +409,6 @@ Item {
                             });
                         }
 
-                        // 2. Observed L2 edges (LLDP/CDP & FDB) with Port Badges
                         (page.graph.edges || []).forEach(function(edge) {
                             let isRel = hasFocus && (edge.from === page.selected.id || edge.to === page.selected.id);
                             if (isRel) {
@@ -475,7 +425,6 @@ Item {
                             let ax = a.x + a.width / 2, ay = a.y + a.height, bx = b.x + b.width / 2, by = b.y;
                             ctx.beginPath(); ctx.moveTo(ax, ay); ctx.bezierCurveTo(ax, ay + 36, bx, by - 36, bx, by); ctx.stroke();
 
-                            // Port label pill on cable
                             if (page.zoom >= 0.55 && edge.port && edge.port !== "Porta não registrada") {
                                 if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
                                 let mx = (ax + bx) / 2, my = (ay + by) / 2;
@@ -492,7 +441,6 @@ Item {
                         });
                         if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
 
-                        // 3. NOC Node & Group Cards
                         for (let i = 0; i < cards.length; ++i) {
                             let card = cards[i];
                             if ((card.x + card.width) * page.zoom + page.panX < 0 || card.x * page.zoom + page.panX > width ||
@@ -502,7 +450,6 @@ Item {
                             let isHovered = page.hoveredCard && page.hoveredCard.id === card.id;
                             ctx.globalAlpha = !hasFocus || related[card.id] ? 1.0 : 0.25;
 
-                            // Card body
                             rounded(ctx, card.x, card.y, card.width, card.height, 8);
                             ctx.fillStyle = isSelected ? Theme.selection : (isHovered ? Theme.hover : Theme.surface);
                             ctx.fill();
@@ -510,20 +457,17 @@ Item {
                             ctx.lineWidth = isSelected ? 2.2 : (isHovered ? 1.5 : 1);
                             ctx.stroke();
 
-                            // Left Semaphore Status Bar
                             let statusCol = card.group ? card.color : page.healthColor(card.health);
                             ctx.fillStyle = statusCol;
                             ctx.fillRect(card.x + 8, card.y + 10, 4, card.height - 20);
 
                             if (page.zoom < 0.18) continue;
 
-                            // Category Icon Box
                             rounded(ctx, card.x + 17, card.y + 12, 24, 24, 6);
                             ctx.fillStyle = Theme.subtle;
                             ctx.fill();
                             drawNodeIcon(ctx, card.icon, card.x + 29, card.y + 24, card.color || Theme.accent);
 
-                            // Top-right Badge Pill (Latency or Group count)
                             let badgeReserve = 0;
                             if (card.badge) {
                                 ctx.font = "600 10px Segoe UI";
@@ -539,18 +483,15 @@ Item {
                                 ctx.fillText(card.badge, card.x + card.width - bw - 3, card.y + 22);
                             }
 
-                            // Line 1: Title / Hostname
                             ctx.fillStyle = Theme.ink;
                             ctx.font = "600 12px Segoe UI";
                             let prefix = card.group ? (card.open ? "− " : "+ ") : "";
                             ctx.fillText(shorten(ctx, prefix + card.title, card.width - 54 - badgeReserve), card.x + 47, card.y + 23);
 
-                            // Line 2: IP · Category
                             ctx.fillStyle = Theme.muted;
                             ctx.font = "11px Segoe UI";
                             ctx.fillText(shorten(ctx, card.subtitle, card.width - 54), card.x + 47, card.y + 39);
 
-                            // Line 3: Vendor / Metadata
                             if (card.meta) {
                                 ctx.fillStyle = Theme.dark ? "#7d8b99" : "#7a8996";
                                 ctx.font = "10px Segoe UI";
@@ -559,7 +500,6 @@ Item {
                         }
                         ctx.restore();
 
-                        // 4. Minimap (Radar) in Bottom-Right Corner
                         if (page.showMinimap && cards.length > 0 && width > 420 && height > 260) {
                             let mw = 156, mh = 96;
                             let mx = width - mw - 12, my = height - mh - 12;
@@ -580,7 +520,6 @@ Item {
                                 ctx.fillRect(ox + mc.x * scaleM, oy + mc.y * scaleM, Math.max(3, mc.width * scaleM), Math.max(2, mc.height * scaleM));
                             }
 
-                            // Viewport indicator rectangle
                             let vx = ox + (-page.panX / page.zoom) * scaleM;
                             let vy = oy + (-page.panY / page.zoom) * scaleM;
                             let vw = (width / page.zoom) * scaleM;
@@ -677,7 +616,6 @@ Item {
                     }
                 }
 
-                // Floating Hover Tooltip Card (Grafana style)
                 Rectangle {
                     visible: !!page.hoveredCard.id && !page.hoveredCard.group && page.hoveredCard.id !== page.selected.id
                     x: Math.min(viewport.width - width - 14, Math.max(12, page.hoverX + 16))
@@ -702,57 +640,20 @@ Item {
                     anchors.centerIn: parent; width: Math.min(400, parent.width - 40); spacing: 10
                     visible: page.totalNodes === 0
                     Text { textFormat: Text.PlainText; text: "Nenhum equipamento nesta visualização"; font.pixelSize: 17; font.weight: Font.DemiBold; color: Theme.ink; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap }
-                    Text { textFormat: Text.PlainText; text: "Faça uma coleta no Inventário ou abra uma sessão no Histórico."; color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
+                    Text { textFormat: Text.PlainText; text: "Faça uma coleta em Dispositivos ou abra uma sessão no Histórico."; color: Theme.muted; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter }
                 }
             }
 
-            // Grafana-style Inspector Drawer
-            ColumnLayout {
+            DeviceInspector {
                 visible: !!page.selected.id
-                Layout.preferredWidth: page.width < 1000 ? 270 : 320
-                Layout.minimumWidth: page.width < 1000 ? 270 : 320
-                Layout.maximumWidth: page.width < 1000 ? 270 : 320
-                Layout.fillHeight: true; spacing: 10
-
-                RowLayout {
-                    Layout.fillWidth: true; spacing: 8
-                    Rectangle { width: 10; height: 10; radius: 5; color: page.healthColor(page.nodeHealth(page.selected)) }
-                    Text { textFormat: Text.PlainText; text: String(page.selected.nome || page.selected.ip || "Equipamento"); color: Theme.ink; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-                    AppButton { objectName: "topologyCloseDetails"; text: "Fechar"; onClicked: { page.selected = ({}); viewport.requestPaint(); } }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: summaryGrid.implicitHeight + 16
-                    color: Theme.surface; radius: 7; border.color: Theme.border
-                    GridLayout {
-                        id: summaryGrid
-                        anchors.fill: parent; anchors.margins: 8
-                        columns: 2; columnSpacing: 10; rowSpacing: 6
-                        Text { textFormat: Text.PlainText; text: "Endereço IP"; color: Theme.muted; font.pixelSize: 10 }
-                        Text { textFormat: Text.PlainText; text: String(page.selected.ip || "—"); color: Theme.ink; font.pixelSize: 11; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
-                        Text { textFormat: Text.PlainText; text: "Categoria"; color: Theme.muted; font.pixelSize: 10 }
-                        Text { textFormat: Text.PlainText; text: String(page.selected.tipo || "—"); color: Theme.ink; font.pixelSize: 11; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
-                        Text { textFormat: Text.PlainText; text: "Latência"; color: Theme.muted; font.pixelSize: 10 }
-                        Text { textFormat: Text.PlainText; text: String(page.selected.latencia || "—"); color: page.healthColor(page.nodeHealth(page.selected)); font.pixelSize: 11; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
-                        Text { textFormat: Text.PlainText; text: "MAC"; color: Theme.muted; font.pixelSize: 10 }
-                        Text { textFormat: Text.PlainText; text: String(page.selected.mac || "—"); color: Theme.ink; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
-                        Text { textFormat: Text.PlainText; text: "Fabricante"; color: Theme.muted; font.pixelSize: 10 }
-                        Text { textFormat: Text.PlainText; text: String(page.selected.fabricante || "—"); color: Theme.ink; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
-                        Text { textFormat: Text.PlainText; text: "Portas"; color: Theme.muted; font.pixelSize: 10 }
-                        Text { textFormat: Text.PlainText; text: String(page.selected.portas || "—"); color: Theme.ink; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.Wrap }
-                    }
-                }
-
-                ScrollView {
-                    Layout.fillWidth: true; Layout.fillHeight: true; contentWidth: availableWidth
-                    TextArea { text: page.detailsText(); textFormat: TextEdit.PlainText; readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; color: Theme.ink; font.pixelSize: 12; background: null }
-                }
-
-                AppButton { objectName: "topologyInspect"; text: "Ver no inventário"; Layout.fillWidth: true; onClicked: page.inspectRequested(page.selected.ip) }
+                Layout.preferredWidth: page.width < 1000 ? 300 : 340
+                Layout.fillHeight: true
+                interactive: false; device: page.selected; evidenceText: page.detailsText()
+                onClosed: { page.selected = ({}); viewport.requestPaint(); }
+                onInspectRequested: function(ip) { page.inspectRequested(ip); }
             }
         }
 
-        Text { text: "Verde: caminho FDB · Azul: relato LLDP/CDP · Cinza: hierarquia lógica · Semáforo nos nós: Verde (< 20 ms), Amarelo (20–80 ms), Vermelho (> 80 ms)."; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.Wrap }
+        Text { text: "Conexões: verde = caminho FDB · azul = relato LLDP/CDP · cinza = agrupamento lógico. As cores de latência não comprovam funcionamento dos serviços."; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.Wrap }
     }
 }

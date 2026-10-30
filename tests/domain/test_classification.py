@@ -77,15 +77,16 @@ class ClassificationTests(unittest.TestCase):
 
     def test_generic_hostname_prefixes_do_not_set_category(self):
         for hostname in ("administracao-01", "apple-01", "admin", "camera-ready", "switching-lab",
-                         "colab-01.empresa.local"):
+                         "colab-01.empresa.local", "service-01", "nasal-01", "important-01",
+                         "sweden-01", "20102-mecanica4.rdcblda.com", "20501-SERVSM", "aruba-01"):
             with self.subTest(hostname=hostname):
                 self.assertEqual(classify_device(None, set(), name=hostname)[0], UNKNOWN)
 
     def test_structured_hostname_conventions_preserved(self):
-        for hostname, category in (("FIN-PC01", "Estação"), ("20102-mecanica4.rdcblda.com", "Estação"),
+        for hostname, category in (("FIN-PC01", "Estação"),
                                    ("MATRIZ-SRV01", "Servidor"), ("SRV-ARQUIVOS", "Servidor"),
-                                   ("20501-SERVSM", "Servidor"), ("idrac-35WKVG2", "Servidor"),
-                                   ("NASBACKUP", "Servidor"), ("DC01", "Servidor"),
+                                   ("SERV-SM", "Servidor"), ("idrac-35WKVG2", "Servidor"),
+                                   ("NAS-BACKUP", "Servidor"), ("DC01", "Servidor"),
                                    ("AP-01", "Access Point / Wi-Fi"), ("omadaeap.net", "Access Point / Wi-Fi"),
                                    ("SW24", "Switch"), ("SW-REF20501", "Switch"),
                                    ("CAM-01", "CFTV"), ("BRN001122aabbcc", "Impressora")):
@@ -99,30 +100,21 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(classify_device(None, set(), dns="host.server.example")[0], UNKNOWN)
         self.assertEqual(classify_device(None, set(), name="SRV example")[0], UNKNOWN)
 
-    def test_vendor_fallback_profiles_when_no_stronger_evidence_exists(self):
-        cases = (
-            ("Dell Inc.", "Estação"),
-            ("VMware ESXi", "Servidor"),
-            ("Intel Corporate", "Estação"),
-            ("HP ProCurve", "Switch"),
-            ("HPE Aruba Networking", "Access Point / Wi-Fi"),
-            ("TP-Link", "Roteador / Firewall"),
-            ("Hikvision", "CFTV"),
-            ("Samsung Electronics", "IoT / Smart TV"),
-        )
-        for vendor, expected in cases:
-            with self.subTest(vendor=vendor):
-                self.assertEqual(classify_device(None, set(), vendor=vendor)[:2], (expected, "Baixa"))
+    def test_ports_vendor_and_ttl_cannot_establish_role_even_in_combination(self):
+        for vendor in (None, "Dell Inc.", "VMware ESXi", "Intel Corporate", "HP ProCurve",
+                       "HPE Aruba Networking", "TP-Link", "Hikvision", "Samsung Electronics", "Asustor Inc."):
+            for ports in (set(), {443}, {445, 3389}, {445, 1433}, {515}, {554}, {5060}, {8006}):
+                for ttl in (None, 64, 128, 255):
+                    with self.subTest(vendor=vendor, ports=ports, ttl=ttl):
+                        self.assertEqual(classify_device(None, ports, vendor=vendor, ttl=ttl)[:2], (UNKNOWN, "Baixa"))
 
-    def test_service_ports_beat_adapter_vendor_fallback(self):
-        self.assertEqual(classify_device(None, {445}, vendor="TP-Link")[:2], ("Estação", "Média"))
-        self.assertEqual(classify_device(None, {3389, 445}, vendor="Dell Inc.")[:2], ("Estação", "Média"))
-        self.assertEqual(classify_device(None, {445}, vendor="Asustor Inc.")[:2], ("Servidor", "Média"))
-        self.assertEqual(classify_device(None, {445, 1433})[:2], ("Servidor", "Média"))
-        self.assertEqual(classify_device(None, {515})[:2], ("Impressora", "Média"))
-        self.assertEqual(classify_device(None, {554})[:2], ("CFTV", "Média"))
-        self.assertEqual(classify_device(None, {5060})[:2], ("Telefonia IP", "Média"))
-        self.assertEqual(classify_device(None, {80})[:2], (UNKNOWN, "Baixa"))
+    def test_web_titles_and_tls_names_do_not_become_hostnames(self):
+        for source in ("web", "ssl_cn"):
+            for value in ("SRV-ADMIN", "PC01.example", "SW24", "NAS-BACKUP"):
+                with self.subTest(source=source, value=value):
+                    self.assertEqual(classify_device(None, {443}, **{source: value})[:2], (UNKNOWN, "Baixa"))
+        for title in ("Apache2 Ubuntu Default Page", "Apache2 Debian Default Page"):
+            self.assertEqual(classify_device(None, {80}, web=title)[0], UNKNOWN)
 
     def test_services_do_not_change_explicit_hostname_role(self):
         result = classify_device(None, {445, 443, 1433}, name="PC-LAB", ssh="OpenSSH Ubuntu")
@@ -150,30 +142,19 @@ class ClassificationTests(unittest.TestCase):
         self.assertIn("Descrição SNMP", result[2])
         self.assertIn("Título Web", result[2])
 
-    def test_ttl_os_estimation_and_firewall_fallback(self):
-        self.assertEqual(estimate_os_from_ttl(None), "Não disponível")
-        self.assertEqual(estimate_os_from_ttl(False), "Não disponível")
-        self.assertEqual(estimate_os_from_ttl(0), "Não disponível")
-        self.assertEqual(estimate_os_from_ttl(64), "Linux / Embarcado (TTL 64)")
-        self.assertEqual(estimate_os_from_ttl(128), "Windows (TTL 128)")
-        self.assertEqual(estimate_os_from_ttl(255), "Rede / Cisco (TTL 255)")
-
-        win_fw = classify_device(None, set(), ttl=128)
-        self.assertEqual(win_fw[:2], ("Estação", "Baixa"))
-        self.assertIn("Windows (TTL 128)", win_fw[2])
-
-        net_fw = classify_device(None, set(), ttl=255)
-        self.assertEqual(net_fw[:2], ("Roteador / Firewall", "Baixa"))
-        self.assertIn("Rede / Cisco (TTL 255)", net_fw[2])
-
-        linux_fw = classify_device(None, set(), ttl=64)
-        self.assertEqual(linux_fw[:2], (UNKNOWN, "Baixa"))
-        self.assertIn("Linux / Embarcado (TTL 64)", linux_fw[2])
-
-        vendor_ttl = classify_device(None, set(), vendor="Dell Inc.", ttl=127)
-        self.assertEqual(vendor_ttl[:2], ("Estação", "Baixa"))
-        self.assertIn("Dell Inc.", vendor_ttl[2])
-        self.assertIn("Windows (TTL 127)", vendor_ttl[2])
+    def test_ttl_hypotheses_are_weak_and_never_identify_a_vendor(self):
+        for invalid in (None, False, True, 0, -1, 256, 64.0, "128"):
+            with self.subTest(ttl=invalid):
+                self.assertEqual(estimate_os_from_ttl(invalid), "Não disponível")
+                self.assertEqual(classify_device(None, set(), ttl=invalid)[0], UNKNOWN)
+        for ttl in (1, 32, 63, 64, 65, 127, 128, 129, 254, 255):
+            with self.subTest(ttl=ttl):
+                hint = estimate_os_from_ttl(ttl)
+                self.assertIn(f"TTL {ttl}", hint)
+                self.assertIn("baixa confiança", hint)
+                self.assertNotIn("Cisco", hint)
+                self.assertEqual(classify_device(None, set(), ttl=ttl)[:2], (UNKNOWN, "Baixa"))
+                self.assertEqual(classify_device("Windows Server 2022", set(), ttl=ttl)[:2], ("Servidor", "Alta"))
 
 
 if __name__ == "__main__":

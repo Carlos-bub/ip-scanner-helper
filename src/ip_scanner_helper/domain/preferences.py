@@ -9,9 +9,9 @@ from ip_scanner_helper.domain.credentials import valid_credential_id
 from ip_scanner_helper.domain.scheduling import validate_interval
 from ip_scanner_helper.domain.history_maintenance import validate_retention, validate_aging
 
-COLUMN_KEYS = ("ip", "nome", "fabricante", "tipo", "latencia", "mac", "origem", "portas", "confianca")
-DEFAULT_VISIBLE_COLUMNS = COLUMN_KEYS[:7]
-DEFAULT_COLUMN_WIDTHS = tuple(zip(COLUMN_KEYS, (140, 240, 190, 190, 110, 170, 180, 260, 180)))
+COLUMN_KEYS = ("ip", "nome", "fabricante", "tipo", "latencia", "mac", "origem", "portas", "confianca", "so_estimado", "usuarios_windows", "status")
+DEFAULT_VISIBLE_COLUMNS = ("ip", "nome", "tipo", "status")
+DEFAULT_COLUMN_WIDTHS = tuple(zip(COLUMN_KEYS, (140, 240, 190, 170, 110, 170, 180, 260, 180, 190, 240, 180)))
 
 
 def _integer(value, low, high, name):

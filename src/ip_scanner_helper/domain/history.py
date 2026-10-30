@@ -20,7 +20,7 @@ DEVICE_FIELDS = frozenset((
     "ip", "nome", "fabricante", "tipo", "latencia", "latencia_ms", "ttl", "so_estimado", "mac", "origem_mac", "portas",
     "perfil_portas", "portas_previstas_tcp", "origem", "confianca", "evidencia_categoria", "evidencias",
     "status", "coleta_completa", "motivo_coleta_incompleta", "sondas_incompletas", "visto_em",
-    "snmp_descr", "ssl_cn", "web_title", "netbios_name", "dns_ptr", "switch_observations", "l2_observation", "l2_last_attempt",
+    "snmp_descr", "ssl_cn", "web_title", "netbios_name", "local_name_source", "dns_ptr", "switch_observations", "l2_observation", "l2_last_attempt",
 ))
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
 _SECRET_PARTS = ("password", "passphrase", "community", "comunidade", "secret", "segredo", "credential",

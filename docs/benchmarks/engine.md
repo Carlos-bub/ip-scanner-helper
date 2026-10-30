@@ -34,8 +34,8 @@ Para reproduzir a implementação atual contra a referência salva:
 A partir da versão 2.0.3, as fixtures são injetadas diretamente como `NetworkProbe` no serviço. O benchmark não importa os coletores concretos de rede. A reorganização manteve os registros finais e a contagem de erros da referência nos 24 cenários/tamanhos; o relatório de verificação local está em `build/benchmarks/architecture-2.0.3.json`, fora dos artefatos públicos. Os números das tabelas e JSONs acima continuam sendo os medidos na versão 2.0.2.
 
 ```powershell
-.venv\Scripts\python.exe -X utf8 -B scripts/benchmark_engine.py --output build/engine-current.json --compare docs/benchmarks/engine-baseline-2.0.1.json
-.venv\Scripts\python.exe -X utf8 -B scripts/benchmark_engine.py --probe-metrics --output build/engine-diagnostic.json --compare docs/benchmarks/engine-baseline-2.0.1.json
+.venv\Scripts\python.exe -X utf8 -B scripts/benchmarks/benchmark_engine.py --output build/engine-current.json --compare docs/benchmarks/engine-baseline-2.0.1.json
+.venv\Scripts\python.exe -X utf8 -B scripts/benchmarks/benchmark_engine.py --probe-metrics --output build/engine-diagnostic.json --compare docs/benchmarks/engine-baseline-2.0.1.json
 ```
 
 ## Contrato do diagnóstico
@@ -62,4 +62,4 @@ O adaptador nativo usa assinaturas e estruturas explícitas de [GetAdaptersAddre
 
 O fallback PowerShell é acionado em falha da API, não quando a enumeração válida retorna vazia. A interface selecionada sugere a faixa; as rotas do Windows continuam determinando a saída efetiva das sondas.
 
-A versão 2.0.4 também manteve os registros finais e erros nos 24 cenários/tamanhos, com a política de tempo padrão. Relatório local: `build/benchmarks/deadlines-2.0.4.json`. Esta comparação verifica cobertura com fixtures e não demonstra ganho de duração total em rede real. Veja [prazos de coleta](../scan-timeouts.md).
+A versão 2.0.4 também manteve os registros finais e erros nos 24 cenários/tamanhos, com a política de tempo padrão. Relatório local: `build/benchmarks/deadlines-2.0.4.json`. Esta comparação verifica cobertura com fixtures e não demonstra ganho de duração total em rede real. Veja [prazos de coleta](../architecture/scan-timeouts.md).

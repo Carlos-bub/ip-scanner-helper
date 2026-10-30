@@ -7,6 +7,23 @@ from tests.history_fixtures import snapshot
 
 
 class HistoryDomainTests(unittest.TestCase):
+    def test_actual_local_name_protocol_survives_history_sanitization(self):
+        value = snapshot()
+        value["devices"][0].update(netbios_name="PC-LAB.empresa.local", local_name_source="LLMNR")
+        clean = sanitize_snapshot(value)
+        self.assertEqual(clean["devices"][0]["local_name_source"], "LLMNR")
+        self.assertEqual(clean["devices"][0]["netbios_name"], "PC-LAB.empresa.local")
+
+    def test_windows_accounts_and_operational_results_are_not_persisted_in_scan_history(self):
+        value = snapshot()
+        value["devices"][0].update(usuarios_windows="EMPRESA\\usuario-ficticio",
+                                    usuarios_origem="WTS", usuarios_consultados_em="2026-10-29T12:00:00+00:00",
+                                    shares=[{"name": "DadosInternos"}], power_request={"action": "shutdown"})
+        clean = sanitize_snapshot(value)
+        self.assertNotIn("usuario-ficticio", json.dumps(clean))
+        self.assertNotIn("DadosInternos", json.dumps(clean))
+        self.assertNotIn("power_request", clean["devices"][0])
+
     def test_snapshot_drops_secrets_at_every_level_and_preserves_classification(self):
         value = snapshot()
         value["community"] = value["options"]["community"] = "synthetic-secret"

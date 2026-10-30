@@ -5,12 +5,20 @@ Basic.Button {
     id: control
     property string variant: "normal"
     property string hint: ""
+    // Optional leading icon (see NavIcon.qml). With iconOnly, the text moves to
+    // the tooltip and remains the accessible name of the button.
+    property string iconName: ""
+    property bool iconOnly: false
+    readonly property bool showsIcon: iconName.length > 0
+    readonly property bool showsText: !(iconOnly && showsIcon)
+    readonly property string tipText: showsText ? hint : (hint.length > 0 ? text + " · " + hint : text)
     implicitHeight: 36
-    implicitWidth: Math.max(72, label.implicitWidth + 28)
+    implicitWidth: showsText ? Math.max(72, content.implicitWidth + 28) : 40
     hoverEnabled: true
     font.family: Theme.font
     font.pixelSize: 13
     font.weight: Font.Medium
+    Accessible.name: text
     background: Rectangle {
         radius: 6
         color: !control.enabled ? Theme.disabled : control.variant === "primary" ? (control.down ? Theme.accentDown : control.hovered ? Theme.accentHover : Theme.accent)
@@ -18,16 +26,39 @@ Basic.Button {
         border.width: control.activeFocus ? 2 : control.variant === "quiet" || control.variant === "primary" ? 0 : 1
         border.color: control.activeFocus ? Theme.accent : Theme.border
     }
-    contentItem: Text { textFormat: Text.PlainText;
-        id: label
-        text: control.text
-        font: control.font
-        color: !control.enabled ? Theme.disabledInk : control.variant === "danger" ? "white" : control.variant === "primary" ? Theme.accentInk : Theme.ink
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+    contentItem: Item {
+        id: content
+        readonly property string text: control.text
+        readonly property color color: !control.enabled ? Theme.disabledInk : control.variant === "danger" ? "white" : control.variant === "primary" ? Theme.accentInk : Theme.ink
+        implicitWidth: (control.showsIcon ? 18 : 0) + (control.showsIcon && control.showsText ? 8 : 0) + (control.showsText ? label.implicitWidth : 0)
+        implicitHeight: Math.max(18, label.implicitHeight)
+        Row {
+            readonly property string text: control.text
+            anchors.centerIn: parent
+            spacing: 8
+            NavIcon {
+                visible: control.showsIcon
+                name: control.iconName
+                color: content.color
+                size: 18
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                id: label
+                textFormat: Text.PlainText
+                visible: control.showsText
+                text: control.text
+                font: control.font
+                color: content.color
+                width: Math.min(label.implicitWidth, Math.max(0, content.width - (control.showsIcon ? 26 : 0)))
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
     }
-    Basic.ToolTip.visible: hovered && hint.length > 0
-    Basic.ToolTip.text: hint
-    Basic.ToolTip.delay: 600
+    Basic.ToolTip.visible: hovered && tipText.length > 0
+    Basic.ToolTip.text: tipText
+    Basic.ToolTip.delay: showsText ? 600 : 300
 }

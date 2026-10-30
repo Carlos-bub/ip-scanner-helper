@@ -2,8 +2,8 @@
 venv/
 __pycache__/
 *.py[cod]
-build/
-dist/
+/build/
+/dist/
 *.egg-info/
 .backups/
 .pytest_cache/
@@ -23,6 +23,13 @@ htmlcov/
 exports/
 .env
 .env.*
+*.env
+settings.json
+credentials.json
+secrets.json
+*.key
+*.pfx
+*.p12
 .vscode/
 .idea/
 
@@ -47,6 +54,7 @@ desktop.ini
 
 # Internal planning and working studies (kept locally)
 /docs/melhorias/
+/docs/internal/
 
 # Local AI agent configuration, instructions and working context
 .agents/

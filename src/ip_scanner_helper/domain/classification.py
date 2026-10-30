@@ -1,4 +1,4 @@
-"""Layered device classification from protocol signatures, hostnames, ports and vendor profiles."""
+"""Device roles inferred from explicit protocol signatures and hostname conventions."""
 
 from dataclasses import dataclass
 import re
@@ -21,8 +21,7 @@ WORKSTATION_DESCRIPTIONS = (
 SERVER_WEB_TITLES = (
     "proxmox", "vmware esxi", "vsphere", "idrac", "integrated lights-out",
     "hpe ilo", "synology", "diskstation", "truenas", "freenas", "qnap", "asustor",
-    "windows admin center", "iis windows server", "apache2 ubuntu default page",
-    "apache2 debian default page",
+    "windows admin center", "iis windows server",
 )
 PRINTER_TEXT = (
     "printer", "jetdirect", "impressora", "laserjet", "officejet", "deskjet",
@@ -61,29 +60,15 @@ def _hostname_pattern(prefixes):
 
 HOSTNAME_RULES = (
     (re.compile(r"(?:^|[-_])(?:npi|brn|brw)[0-9a-f]{4,}(?=$|[-_])"), "Impressora"),
-    (re.compile(r"(?:^|[-_])(?:imp|prn|printer|laserjet|epson)[a-z0-9]*(?=$|[-_])"), "Impressora"),
+    (_hostname_pattern("imp|prn|printer|laserjet|epson"), "Impressora"),
     (_hostname_pattern("cam|ipc|dvr|nvr|cftv|hikvision|dahua"), "CFTV"),
     (_hostname_pattern("sip|voip|ramal|yealink|grandstream|pabx"), "Telefonia IP"),
-    (re.compile(r"(?:^|[-_])(?:(?:switch|procurve|aruba)(?:[0-9][a-z0-9]*)?|sw(?![a-z]*ing\b)[0-9a-z]*)(?=$|[-_])"), "Switch"),
+    (_hostname_pattern("switch|procurve|sw"), "Switch"),
     (_hostname_pattern("rt|rtr|router|gw|gateway|fw|firewall|mikrotik|pfsense|fortigate"), "Roteador / Firewall"),
     (_hostname_pattern("ap|uap|unifi|wifi|wlan|omadaeap|eap"), "Access Point / Wi-Fi"),
-    (re.compile(r"(?:^|[-_])(?:srv|serv|server|idrac|nas)[a-z0-9]*(?=$|[-_])"), "Servidor"),
+    (_hostname_pattern("srv|serv|server|idrac|nas"), "Servidor"),
     (_hostname_pattern("dc|ad|sql|db|fs|fileserver|pve|esxi|hyperv|truenas|synology"), "Servidor"),
     (_hostname_pattern("desktop|laptop|win|macbook|imac|pc|nb|note|notebook|wks|workstation|estacao|micro|pdv|caixa"), "Estação"),
-    # Corporate asset/sector-prefixed workstation convention (e.g. 20102-mecanica4, 20401-adm)
-    (re.compile(r"^[0-9]{4,6}-(?!srv|serv|sw|switch|imp|prn|cam|ap\b)[a-z]{2,}[a-z0-9]*$"), "Estação"),
-)
-
-VENDOR_FALLBACK_RULES = (
-    ("Switch", ("hp procurve", "procurve", "3com", "datacom", "allied telesis", "extreme networks")),
-    ("Access Point / Wi-Fi", ("hpe aruba", "aruba networks", "ubiquiti", "ruckus", "cambium")),
-    ("Roteador / Firewall", ("mikrotik", "routerboard", "fortinet", "sonicwall", "watchguard", "sophos", "juniper", "palo alto", "s4 cibersegurança", "cisco", "h3c", "huawei", "tp-link", "d-link", "mercusys")),
-    ("Impressora", ("ricoh", "epson", "seiko epson", "canon", "brother", "kyocera", "zebra", "lexmark", "xerox", "konica minolta", "oki", "pantum", "dymo")),
-    ("CFTV", ("hikvision", "dahua", "axis", "intelbras", "hanwha", "uniview", "vivotek", "ezviz", "motorola")),
-    ("Telefonia IP", ("yealink", "grandstream", "polycom", "fanvil", "snom", "audiocodes", "khomp", "avaya", "mitel")),
-    ("Servidor", ("asustor", "synology", "qnap", "supermicro", "netapp", "vmware", "proxmox")),
-    ("IoT / Smart TV", ("control id", "topdata", "henry", "dimep", "espressif", "tuya", "sonoff", "shelly", "lg electronics", "samsung electronics", "tcl", "roku", "hisense", "philips", "aoc")),
-    ("Estação", ("dell", "lenovo", "asus", "msi", "micro-star", "gigabyte", "asrock", "acer", "intel", "realtek", "broadcom", "qualcomm", "mediatek", "foxconn", "hon hai", "usi", "universal global", "digibras", "digiboard", "positivo", "vaio", "compal", "quanta", "wistron", "pegatron", "liteon", "azurewave", "chicony", "hewlett packard", "hp inc", "apple", "microsoft")),
 )
 
 
@@ -115,23 +100,23 @@ def _resolve(evidence):
 
 
 def estimate_os_from_ttl(ttl):
-    """Estimate the TCP/IP stack family from an IPv4 ICMP Echo Reply TTL."""
+    """Expose a weak, separate hypothesis; observed TTL cannot establish a role."""
     if isinstance(ttl, bool) or not isinstance(ttl, int) or not 1 <= ttl <= 255:
         return "Não disponível"
     if ttl <= 64:
-        return f"Linux / Embarcado (TTL {ttl})"
+        return f"Linux/Unix ou embarcado possível (TTL {ttl}; baixa confiança)"
     if ttl <= 128:
-        return f"Windows (TTL {ttl})"
-    return f"Rede / Cisco (TTL {ttl})"
+        return f"Windows possível (TTL {ttl}; baixa confiança)"
+    return f"SO indeterminado (TTL {ttl}; baixa confiança)"
 
 
 def classify_device(description, ports, pjl=None, onvif=None, sip=None, *,
                     ssh=None, web=None, ftp=None, ssdp=None, netbios=None,
-                    dns=None, rdp=None, ssl_cn=None, name=None, vendor=None, ttl=None):
+                    dns=None, rdp=None, ssl_cn=None, name=None, vendor=None, ttl=None,
+                    local_name_source=None):
     """Return category, qualitative confidence and the actual winning evidence."""
     evidence = []
     ports = set(ports or ())
-    vendor_lower = (vendor or "").casefold()
 
     def add(category, strength, reason):
         evidence.append(_Evidence(category, strength, reason))
@@ -163,15 +148,13 @@ def classify_device(description, ports, pjl=None, onvif=None, sip=None, *,
     if _signature((ssdp or "").casefold(), ("smart tv", "tizen", "webos", "roku")):
         add("IoT / Smart TV", 1, "Resposta SSDP de Smart TV ou mídia")
 
+    netbios_source = local_name_source or ("mDNS" if (netbios or "").rstrip(".").casefold().endswith(".local") else "NetBIOS")
     hostname_sources = [
         (name, "Hostname SNMP"),
-        (netbios, "NetBIOS"),
+        (netbios, netbios_source),
         (dns, "DNS reverso (PTR)"),
         (rdp, "Certificado RDP"),
-        (ssl_cn, "Certificado TLS"),
     ]
-    if web and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{1,63}", web.strip()):
-        hostname_sources.append((web, "Título Web"))
 
     for raw_name, source in hostname_sources:
         hostname = (raw_name or "").strip().casefold().rstrip(".")
@@ -187,40 +170,11 @@ def classify_device(description, ports, pjl=None, onvif=None, sip=None, *,
     if resolved:
         return resolved
 
-    # Level 3: Service ports combined with context when no protocol/hostname signature matched.
-    if ports & {9100, 515, 631} and not (ports & {445, 3389}):
-        return "Impressora", "Média", "Porta de serviço de impressão ativa (9100/515/631)"
-    if ports & {554, 8000, 37777} and not (ports & {445, 3389}):
-        return "CFTV", "Média", "Porta de vídeo/CFTV ativa (554/8000/37777)"
-    if 5060 in ports and not (ports & {445, 3389}):
-        return "Telefonia IP", "Média", "Porta SIP (5060) ativa"
-    if ports & {1433, 3306, 5432, 8006} or (53 in ports and ports & {445, 3389, 88, 389}):
-        return "Servidor", "Média", "Portas de serviço de servidor/banco de dados/DNS ativas"
-    if ports & {445, 3389}:
-        if any(token in vendor_lower for token in ("asustor", "synology", "qnap", "netapp", "hyper-v", "vmware", "proxmox")):
-            return "Servidor", "Média", "Serviço SMB/RDP em equipamento de armazenamento/virtualização"
-        return "Estação", "Média", "Serviço Windows SMB/RDP ativo (445/3389)"
-    if any(token in vendor_lower for token in ("hyper-v", "vmware", "proxmox")) and (ports & {22, 80, 443, 8080, 8443}):
-        return "Servidor", "Média", "Máquina virtual com serviços de rede ativos"
-
-    # Level 4: Vendor / OUI hardware profile and ICMP TTL stack fallback when ports are closed or generic.
-    os_hint = estimate_os_from_ttl(ttl)
-    if vendor_lower and vendor_lower not in ("desconhecido", "fabricante não mapeado"):
-        for category, tokens in VENDOR_FALLBACK_RULES:
-            matched = next((token for token in tokens if token in vendor_lower), None)
-            if matched:
-                suffix = f" · {os_hint}" if os_hint != "Não disponível" else ""
-                return category, "Baixa", f'Perfil de fabricante "{vendor}" ({category}){suffix}'
-
-    if os_hint != "Não disponível":
-        if 129 <= ttl <= 255:
-            return "Roteador / Firewall", "Baixa", f"Estimativa por pilha TCP/IP: {os_hint}"
-        if 65 <= ttl <= 128:
-            return "Estação", "Baixa", f"Estimativa por pilha TCP/IP: {os_hint}"
-        return UNKNOWN, "Baixa", f"Pilha {os_hint}; evidências insuficientes para definir função"
-
+    # Ports, OUI and TTL describe observations, not a physical device's role.
     if ports:
         return UNKNOWN, "Baixa", "Portas TCP abertas não confirmam o tipo ou a função do equipamento"
     if vendor:
         return UNKNOWN, "Baixa", "Fabricante pelo MAC não confirma o tipo ou a função do equipamento"
+    if estimate_os_from_ttl(ttl) != "Não disponível":
+        return UNKNOWN, "Baixa", "TTL observado não confirma o tipo ou a função do equipamento"
     return UNKNOWN, "Baixa", "Evidências insuficientes para definir categoria"

@@ -88,9 +88,8 @@
   function transform() {scene.setAttribute('transform', `translate(${offset.x} ${offset.y}) scale(${scale})`);}
   function fit() {
     animation++;
-    scale = Math.min(1.2, svg.clientWidth / layout.width, svg.clientHeight / layout.height);
-    scale = Math.max(.2, scale);
-    offset = {x: (svg.clientWidth - layout.width * scale) / 2, y: 12};
+    scale = Math.max(.000001, Math.min(1.2, (svg.clientWidth - 24) / layout.width, (svg.clientHeight - 24) / layout.height));
+    offset = {x: (svg.clientWidth - layout.width * scale) / 2, y: (svg.clientHeight - layout.height * scale) / 2};
     transform();
   }
   function addAnchor(id, point) {
@@ -120,8 +119,13 @@
     const anchor = anchors.get(id)?.[0];
     if (!anchor) return;
     const ticket = ++animation, start = performance.now(), initial = {scale, ...offset};
-    const targetScale = Math.min(1.6, Math.max(1.15, scale));
-    const target = {x: svg.clientWidth / 2 - anchor.x * targetScale, y: svg.clientHeight * .32 - anchor.y * targetScale};
+    const branch = view.value === 'tree' && (switchSet.has(id) || id === '__unmapped__');
+    const targetScale = branch
+      ? Math.max(.000001, Math.min(1.6, (svg.clientWidth - 24) / layout.width, (svg.clientHeight - 24) / layout.height))
+      : Math.min(1.6, Math.max(1.15, scale));
+    const target = branch
+      ? {x: (svg.clientWidth - layout.width * targetScale) / 2, y: (svg.clientHeight - layout.height * targetScale) / 2}
+      : {x: svg.clientWidth / 2 - anchor.x * targetScale, y: svg.clientHeight * .32 - anchor.y * targetScale};
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320;
     function frame(now) {
       if (ticket !== animation) return;
@@ -475,7 +479,7 @@
   document.getElementById('backToSwitch').addEventListener('click', () => {if (activeSwitch) showDetails(activeSwitch);});
   function zoom(factor) {
     animation++;
-    const previous = scale; scale = Math.min(3, Math.max(.2, scale * factor));
+    const previous = scale; scale = Math.min(3, Math.max(.000001, scale * factor));
     const center = {x: svg.clientWidth / 2, y: svg.clientHeight / 2};
     offset = {x: center.x - (center.x - offset.x) * scale / previous, y: center.y - (center.y - offset.y) * scale / previous}; transform();
   }

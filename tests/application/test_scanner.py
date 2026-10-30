@@ -8,6 +8,7 @@ from ip_scanner_helper.application.scanner import ScanCancelled, ScanOptions, cl
 
 from ip_scanner_helper.infrastructure.network.resolver import NetworkResolver
 from ip_scanner_helper.domain.port_profiles import PortProfile
+from ip_scanner_helper.domain.names import LocalName
 from ip_scanner_helper.application.timing import ScanTimeouts
 
 scan_device = partial(scan_device, resolver=NetworkResolver())
@@ -65,8 +66,8 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(device["latencia_ms"], 3.5)
         self.assertEqual(device["latencia"], "3.5 ms")
         self.assertEqual(device["ttl"], 128)
-        self.assertEqual(device["so_estimado"], "Windows (TTL 128)")
-        self.assertEqual(device["tipo"], "Estação")
+        self.assertEqual(device["so_estimado"], "Windows possível (TTL 128; baixa confiança)")
+        self.assertEqual(device["tipo"], "Dispositivo não identificado")
         self.assertIn("ICMP: resposta atual (TTL 128)", device["evidencias"])
 
     def test_submillisecond_ping_is_preserved_as_bound(self):
@@ -79,7 +80,7 @@ class ScannerTests(unittest.TestCase):
         self.mocks["ping_measurement"].return_value = (True, 2)
         device = scan_device("192.0.2.8", self.options, Event(), {"192.0.2.8": "00:03:93:00:00:01"})
         self.assertIn("não reconfirmado", device["origem_mac"])
-        self.assertEqual(device["tipo"], "Estação")
+        self.assertEqual(device["tipo"], "Dispositivo não identificado")
 
     def test_dns_name_has_priority_over_web_title(self):
         self.mocks["ping_measurement"].return_value = (True, 1)
@@ -96,8 +97,8 @@ class ScannerTests(unittest.TestCase):
     def test_rdp_does_not_prove_active_directory(self):
         kind, confidence, _ = classify_device(None, {3389, 445})
         self.assertNotIn("AD", kind)
-        self.assertEqual(kind, "Estação")
-        self.assertEqual(confidence, "Média")
+        self.assertEqual(kind, "Dispositivo não identificado")
+        self.assertEqual(confidence, "Baixa")
 
     def test_server_and_workstation_categories_are_separated_by_evidence(self):
         self.assertEqual(classify_device("Windows Server 2022 Standard", {445})[:2], ("Servidor", "Alta"))
@@ -107,20 +108,20 @@ class ScannerTests(unittest.TestCase):
         unknown = ("Dispositivo não identificado", "Baixa")
         self.assertEqual(classify_device(None, {22, 80}, ssh="SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6")[:2], unknown)
         self.assertEqual(classify_device(None, {8006, 443}, web="pve01 - Proxmox Virtual Environment")[:2], ("Servidor", "Alta"))
-        self.assertEqual(classify_device(None, {445, 1433})[:2], ("Servidor", "Média"))
-        self.assertEqual(classify_device(None, {445, 3389, 443})[:2], ("Estação", "Média"))
+        self.assertEqual(classify_device(None, {445, 1433})[:2], unknown)
+        self.assertEqual(classify_device(None, {445, 3389, 443})[:2], unknown)
         self.assertEqual(classify_device(None, {53, 80})[:2], unknown)
-        self.assertEqual(classify_device(None, {445})[:2], ("Estação", "Média"))
+        self.assertEqual(classify_device(None, {445})[:2], unknown)
         self.assertEqual(classify_device(None, set(), netbios="FIN-PC01")[:2], ("Estação", "Média"))
         self.assertEqual(classify_device(None, set(), name="MATRIZ-SRV01")[:2], ("Servidor", "Média"))
-        self.assertEqual(classify_device(None, set(), vendor="Dell Inc.")[:2], ("Estação", "Baixa"))
-        self.assertEqual(classify_device(None, {443}, vendor="Dell Inc.")[:2], ("Estação", "Baixa"))
-        self.assertEqual(classify_device(None, set(), vendor="VMware ESXi")[:2], ("Servidor", "Baixa"))
-        self.assertEqual(classify_device(None, set(), vendor="Hikvision")[:2], ("CFTV", "Baixa"))
+        self.assertEqual(classify_device(None, set(), vendor="Dell Inc.")[:2], unknown)
+        self.assertEqual(classify_device(None, {443}, vendor="Dell Inc.")[:2], unknown)
+        self.assertEqual(classify_device(None, set(), vendor="VMware ESXi")[:2], unknown)
+        self.assertEqual(classify_device(None, set(), vendor="Hikvision")[:2], unknown)
         self.assertEqual(classify_device(None, set(), dns="colab-01.empresa.local")[:2], unknown)
-        self.assertEqual(classify_device(None, set(), dns="20102-mecanica4.rdcblda.com", vendor="TP-Link")[:2], ("Estação", "Média"))
-        self.assertEqual(classify_device(None, set(), vendor="TP-Link")[:2], ("Roteador / Firewall", "Baixa"))
-        self.assertEqual(classify_device(None, {80}, vendor="TP-Link")[:2], ("Roteador / Firewall", "Baixa"))
+        self.assertEqual(classify_device(None, set(), dns="20102-mecanica4.rdcblda.com", vendor="TP-Link")[:2], unknown)
+        self.assertEqual(classify_device(None, set(), vendor="TP-Link")[:2], unknown)
+        self.assertEqual(classify_device(None, {80}, vendor="TP-Link")[:2], unknown)
 
     def test_ptr_does_not_suppress_netbios_evidence(self):
         self.mocks["scan_ports"].return_value = ["SMB(445)"]
@@ -131,6 +132,25 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(device["nome"], "maquina-01.example")
         self.assertEqual(device["tipo"], "Servidor")
         self.assertIn("NetBIOS", device["evidencia_categoria"])
+
+    def test_mdns_local_name_sets_origin_and_classifies_device(self):
+        self.mocks["ping_measurement"].return_value = (True, 2.0, 64)
+        self.mocks["query_netbios"].return_value = "BRW001122AABBCC.local"
+        device = scan_device("192.0.2.8", self.options, Event(), {})
+        self.assertEqual(device["nome"], "BRW001122AABBCC.local")
+        self.assertEqual(device["origem"], "mDNS (.local)")
+        self.assertEqual(device["tipo"], "Impressora")
+        self.assertIn("mDNS", device["evidencia_categoria"])
+
+    def test_local_protocol_is_not_guessed_from_the_name_suffix(self):
+        self.mocks["ping_measurement"].return_value = (True, 2.0, 128)
+        self.mocks["query_netbios"].return_value = LocalName("PC-LAB.empresa.local", "LLMNR")
+        device = scan_device("192.0.2.8", self.options, Event(), {})
+        self.assertEqual(device["nome"], "PC-LAB.empresa.local")
+        self.assertEqual(device["origem"], "LLMNR")
+        self.assertEqual(device["local_name_source"], "LLMNR")
+        self.assertIn("LLMNR", device["evidencia_categoria"])
+        self.assertNotIn("mDNS", device["evidencia_categoria"])
 
     def test_web_display_title_with_spaces_is_not_used_as_hostname(self):
         self.mocks["scan_ports"].return_value = ["HTTP(80)"]

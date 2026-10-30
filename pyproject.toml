@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ip-scanner-helper"
-version = "2.1.2"
-description = "Inventário de rede para Windows com evidências de identificação e mapas offline"
+version = "2.3.0"
+description = "Inventário de rede para Windows com evidências de identificação e topologia nativa"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["PySide6-Essentials>=6.10,<7"]
 classifiers = [

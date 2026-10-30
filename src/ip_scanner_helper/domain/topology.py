@@ -7,7 +7,7 @@ from ipaddress import IPv4Address
 import json
 import re
 
-from ip_scanner_helper.domain.inventory import normalized
+from ip_scanner_helper.domain.inventory import collection_state, display_name, normalized
 from ip_scanner_helper.domain.l2 import correlate_neighbors, neighbor_summary
 
 
@@ -140,7 +140,8 @@ def build_topology_graph(devices, gateway=None):
                     "label": f"MAC aprendido em {switch_ip} · {port}; vínculo direto não confirmado"}
             edges.append(edge)
         lat_ms = _latency_ms(device)
-        nodes.append({"id": ip, "ip": ip, "nome": str(device.get("nome") or ip),
+        nodes.append({"id": ip, "ip": ip, "nome": display_name(device), "displayName": display_name(device),
+                      "collectionState": collection_state(device),
                       "tipo": kind, "category": category, "icon": icon, "color": color,
                       "detail": detail, "is_gateway": ip == gateway,
                       "state": "partial" if device.get("coleta_completa") is False else "observed",
@@ -154,7 +155,8 @@ def build_topology_graph(devices, gateway=None):
                       "status_texto": str(device.get("status") or "Ativo"),
                       "visto_em": str(device.get("visto_em") or "Não disponível"),
                       "origem": str(device.get("origem") or "Não disponível"),
-                      "confianca": str(device.get("confianca") or "Não disponível")})
+                      "confianca": str(device.get("confianca") or "Não disponível"),
+                      "so_estimado": str(device.get("so_estimado") or "Não disponível")})
 
     for item in neighbors:
         if not item["target_ip"]:

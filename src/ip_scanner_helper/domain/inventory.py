@@ -19,6 +19,27 @@ def missing_mac(device):
     return not re.fullmatch(r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}", str(device.get("mac", "")), re.I)
 
 
+def display_name(device):
+    if not missing_name(device):
+        return str(device["nome"])
+    if device.get("status") == "Identificação em andamento":
+        return "Identificando…"
+    return "Nome não obtido"
+
+
+def collection_state(device):
+    status = str(device.get("status", ""))
+    if device.get("origem") == "Cadastro manual de favorito":
+        return "Sem resposta confirmada" if status.startswith("Sem resposta") else "Não consultado"
+    if status == "Identificação em andamento":
+        return "Identificando…"
+    if status == "Identificação interrompida":
+        return "Coleta interrompida"
+    if device.get("coleta_completa") is False:
+        return "Coleta incompleta"
+    return "Resposta confirmada"
+
+
 def unknown_category(device):
     return normalized(device.get("tipo", "")) in ("", "dispositivo nao identificado", "nao identificado")
 
@@ -49,19 +70,27 @@ def matches_device(device, text="", category="TODOS", quality="Todos"):
     if quality == "Categoria não identificada" and not unknown_category(device):
         return False
     haystack = normalized(" ".join(str(device.get(field, "")) for field in
-                                   ("ip", "nome", "fabricante", "tipo", "mac", "origem", "portas", "dns_ptr", "so_estimado")))
+                                   ("ip", "nome", "fabricante", "tipo", "mac", "origem", "portas", "dns_ptr", "so_estimado", "usuarios_windows")))
     return all(word in haystack for word in normalized(text).split())
 
 
 def identity_source(device):
     source = str(device.get("origem", ""))
     key = normalized(source)
+    if key == "cadastro manual de favorito":
+        return "Cadastro de favorito", "Nome cadastrado pelo usuário; este registro não confirma resposta do equipamento nesta coleta."
     if missing_name(device):
         return "Nome não obtido", "O equipamento respondeu, mas nenhum nome foi retornado pelas consultas."
+    if "definido pelo usuario" in key:
+        return "Nome definido pelo usuário", "Nome cadastrado manualmente neste ambiente; não é um hostname obtido na rede."
     if "snmp" in key:
         return "Nome informado por SNMP", "Identificação declarada pelo equipamento via SNMP."
-    if "dns" in key:
+    if "dns" in key and "mdns" not in key:
         return "Nome obtido por DNS", "Registro reverso da rede; pode estar desatualizado."
+    if "mdns" in key:
+        return "Nome obtido por mDNS", "Nome retornado em resposta Multicast DNS ao endereço consultado; não comprova identidade física."
+    if "llmnr" in key:
+        return "Nome obtido por LLMNR", "Nome retornado em consulta reversa LLMNR; não comprova identidade física."
     if "netbios" in key:
         return "Nome obtido por NetBIOS", "Nome retornado pelo serviço de nomes do equipamento."
     if "web" in key:
@@ -72,6 +101,8 @@ def identity_source(device):
 
 
 def _sort_value(device, column):
+    if column == "status":
+        return normalized(collection_state(device))
     if column == "ip":
         try:
             return int(IPv4Address(device.get("ip", "")))
@@ -106,9 +137,9 @@ def device_quick_actions(device):
     """Return contextual quick-action visibility flags tailored to the device category and open ports."""
     if not isinstance(device, dict) or not device.get("ip"):
         return {
-            "copyIp": False, "copyMac": False, "ping": False,
+            "copyIp": False, "copyMac": False, "ping": False, "tracert": False,
             "http": False, "https": False, "rdp": False,
-            "ssh": False, "smb": False, "wol": False, "switchTools": False,
+            "ssh": False, "telnet": False, "ftp": False, "smb": False, "wol": False, "switchTools": False, "radmin": False,
         }
     kind = normalized(device.get("tipo", ""))
     ports_text = str(device.get("portas", ""))
@@ -128,18 +159,23 @@ def device_quick_actions(device):
     can_rdp = (3389 in open_ports) or ((is_workstation or is_server) and 22 not in open_ports and not is_infra)
     can_ssh = (22 in open_ports) or is_infra or (is_server and 3389 not in open_ports)
     can_smb = bool(open_ports & {445, 139}) or is_workstation or (is_server and 22 not in open_ports)
-    can_wol = has_mac and (is_workstation or is_server) and not is_infra
+    can_wol = has_mac and (is_workstation or is_server or bool(open_ports & {445, 3389})) and not is_infra
+    can_radmin = (4899 in open_ports) or ("radmin" in ports_text.lower())
     can_switch_tools = is_infra
 
     return {
         "copyIp": True,
         "copyMac": has_mac,
         "ping": True,
+        "tracert": True,
         "http": can_http,
         "https": can_https,
         "rdp": can_rdp,
         "ssh": can_ssh,
+        "telnet": 23 in open_ports,
+        "ftp": 21 in open_ports,
         "smb": can_smb,
         "wol": can_wol,
+        "radmin": can_radmin,
         "switchTools": can_switch_tools,
     }

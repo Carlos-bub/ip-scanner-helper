@@ -1,4 +1,50 @@
-# Changelog
+# Histórico de alterações
+
+## 2.3.0 — em preparação
+
+- Navegação por Dispositivos, Topologia, Endereços IP, Histórico e Configurações, com painel de equipamento compartilhado e detalhes sob demanda.
+- Barra de coleta com ambiente visível e parâmetros recolhidos; colunas essenciais IP, nome, categoria e estado da coleta.
+- Menus com contraste nos temas claro/escuro e ações agrupadas em Ferramentas, Copiar, Salvar inventário e Avançado; menu Colunas adaptado ao tamanho da janela.
+- Nome e categoria editáveis após a coleta, com associação explícita ao ambiente e preservação das observações históricas.
+- Topologia exclusivamente nativa na interface, sem paginação; diagramas Draw.io e Graphviz mantidos para exportação.
+- Central de configurações com parâmetros, portas e tempos em Coleta; salvar mantém a página aberta.
+- Logo de radar e ícone Windows em múltiplas resoluções, com geração a partir do recurso PNG canônico.
+- Correções de fechamento de Parâmetros, sincronização das preferências, indicação de envio de Wake-on-LAN e enquadramento de grandes inventários nos exemplos HTML.
+- Documentação e automações organizadas por finalidade, galeria atualizada com dados fictícios e captura reproduzível em dez cenários.
+- Licença MIT para o código autoral, incluída nos metadados e nas distribuições de fonte e Windows.
+- Filtros compartilhados de distribuição para excluir bancos, credenciais, logs, capturas de rede, temporários e configurações locais.
+- Validação por SHA-256 de todos os arquivos do aplicativo, incluindo DLLs, QML, recursos e licenças; alterações, inclusões e remoções invalidam o pacote.
+- Conferência dos recursos copiados em relação às fontes, manifesto de validação versão 2 e geração dos ZIPs em área temporária com recuperação de pacotes anteriores em falhas de publicação.
+
+## 2.2.1 — 2026-10-30
+
+- Resolução local: PTR mDNS/LLMNR precisa corresponder ao IPv4 consultado; registros adicionais de outros aparelhos, serviços DNS-SD, retiradas mDNS e pacotes inválidos não viram nomes do inventário.
+- LLMNR unicast corrigido para TCP com TTL IPv4 1 desde o SYN, enquadramento e leituras fragmentadas limitadas por prazo; respostas atuais com TTL de cache zero são aceitas. NetBIOS e mDNS reservam tempo para os próximos fallbacks. A origem do nome local acompanha o protocolo real, sem inferência pelo sufixo `.local`.
+- Edição de nome e categoria por ambiente, nos detalhes, com Firewall e Roteador separados; atualização da tabela, mapa e exportações, restauração automática e preservação das evidências originais.
+- Cadastros em `operations.db`, independentes de Favoritos e do histórico. MAC atual salvo precisa ser reconfirmado; associação sem MAC é explicitamente por IP.
+- Resumo ao final da coleta com cobertura observada, nomes ausentes, identificações alternativas, limitações e verificações sugeridas. Processamento completo não é apresentado como descoberta de todos os equipamentos.
+- Validação automática usa equipamentos e transportes simulados. Precisão em redes corporativas e ganho de desempenho em equipamentos reais permanecem pendentes; o bloqueio nativo de SendARP não foi eliminado.
+
+## 2.2.0 — 2026-10-29
+
+- Favoritos por ambiente em `operations.db`, com seletor de ambientes salvos, menu contextual, filtro na tabela e varredura com alvos exatos; cadastros preservados pela retenção/reset do histórico.
+- Usuários Windows opcionais: sessões WTS ativas/desconectadas e fallback NetWkstaUserEnum identificado como contas observadas; coluna junto ao nome, busca e lote com orçamento de 60 segundos/dois auxiliares.
+- Painel SMB com NetShareEnum nível 1, identificação de compartilhamentos administrativos/ocultos e abertura de caminhos UNC validados; enumeração separada de verificação de acesso.
+- Energia remota com revisão de nome/IP/ambiente, contagem de 30–600 segundos, motivo planejado, sem forçar aplicativos e cancelamento do pedido se ainda pendente. Aceitação não é confirmação de desligamento.
+- Auxiliar Win32 isolado e oculto, com prazos/cancelamento e suporte a pipes no executável sem console; nenhuma tentativa automática de senha ou repetição de comandos de energia.
+- Preferências schema 8, backup exato de schemas 1–7 e preservação de tema, agenda e retenção. Contas/compartilhamentos não são persistidos nos snapshots históricos.
+- Guia, capturas fictícias e teste gráfico de operações incluídos; testes de administração não enviam comandos reais.
+- 406 testes, nove scripts gráficos e 28 regressões contra os módulos empacotados aprovados; build autoverifica a interface e os pipes do auxiliar sem console. QtQuick.Shapes incluído no pacote dos ícones.
+
+## 2.1.3 — 2026-10-29
+
+- Classificação alinhada ao contrato de evidências: OUI, virtualização, TTL e portas isoladas ou combinadas deixam de determinar a categoria. Assinaturas explícitas e conflitos preservados; histórico antigo não é reclassificado.
+- Convenções de hostname delimitadas, sem promover títulos Web, certificados TLS, números patrimoniais ou páginas Apache genéricas a função de equipamento.
+- TTL observado preservado e hipótese de SO identificada como baixa confiança, sem atribuir fabricante a TTL alto.
+- Wake-on-LAN usa o prefixo real e endereço de origem da interface selecionada; valida destino local e confere novamente o adaptador antes de enviar. Sem broadcast global ou suposição de /24.
+- Descoberta e envio WoL fora da thread gráfica, bloqueio de cliques repetidos, retorno de falhas e mensagem que distingue envio de acionamento confirmado. Ações SMB/RDP e WoL continuam acessíveis por serviços observados quando a categoria é inconclusiva.
+- Enquadramento da topologia corrigido para árvores grandes: o limite mínimo de zoom acompanha o tamanho do mapa, sem cortar milhares de nós expandidos ou ampliar ao pedir redução.
+- 376 testes e oito scripts Qt aprovados; executável autoverificado, com 28 testes adicionais contra os módulos empacotados. Detalhes em `docs/releases/validation-2.1.3.md`.
 
 ## 2.1.2 — 2026-10-28
 
@@ -14,7 +60,7 @@
 - Recorrência contada após o término, sem sobreposição ou fila; operações concorrentes adiam um intervalo completo.
 - Conferência assíncrona de interface antes de cada início, descarte de respostas atrasadas e pausa por mudança de contexto, parâmetros ou indisponibilidade de credencial.
 - Retomada/alteração de relógio reinicia o intervalo; varredura manual e Interromper pausam a agenda. Pausar preserva a coleta ativa.
-- Schema 6 guarda somente o intervalo e preserva backup exato dos schemas 1–5; reabertura exige nova ativação. Guia em `docs/scheduling.md`.
+- Schema 6 guarda somente o intervalo e preserva backup exato dos schemas 1–5; reabertura exige nova ativação. Guia em `docs/guides/scheduling.md`.
 
 ## 2.1.0 — 2026-10-28
 
@@ -34,7 +80,7 @@
 - Fabricante, portas, banners genéricos SSH/FTP e distribuição Linux deixam de determinar categoria sozinhos; serviços e fabricante permanecem no inventário.
 - Builds Windows compartilhadas entre cliente e servidor removidas das assinaturas de categoria (9600, 19041 e 19042).
 - NetBIOS consultado independentemente de PTR, respeitando os limites existentes por sonda e IP; simulações de coleta atualizadas.
-- Novos testes de regressão para conflitos, prioridade das evidências, nomes, serviços e integração do scanner. Critérios em `docs/classification.md`.
+- Novos testes de regressão para conflitos, prioridade das evidências, nomes, serviços e integração do scanner. Critérios em `docs/architecture/classification.md`.
 - 311 testes e teste gráfico Qt aprovados; executável 2.0.12 autoverificado, com as 18 regressões de classificação também aprovadas contra o módulo empacotado.
 
 ## 2.0.11 — 2026-10-28
@@ -121,7 +167,7 @@
 - Aplicação instalada como `ip_scanner_helper` no layout `src/`, com domínio, aplicação, infraestrutura e apresentação separados.
 - Coletor de rede e capacidades do desktop recebidos explicitamente; construção centralizada em `bootstrap.py`.
 - Classificação e modelo de interface local no domínio; template HTML compartilhado fora da apresentação Qt.
-- Entrada única por `python -m ip_scanner_helper` e comando instalado; atalho de desenvolvimento em `scripts/executar.cmd`.
+- Entrada única por `python -m ip_scanner_helper` e comando instalado; atalho de desenvolvimento em `scripts/dev/executar.cmd`.
 - Configuração PyInstaller em `packaging/windows/`, metadados derivados da versão do projeto e build com autoverificação obrigatória.
 - Empacotamento verifica fontes e executável validados antes de gerar os ZIPs públicos.
 - Testes organizados por camada; verificações de dependências, ciclos e execução fora do repositório adicionadas.

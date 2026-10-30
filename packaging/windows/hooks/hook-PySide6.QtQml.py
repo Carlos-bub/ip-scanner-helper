@@ -12,7 +12,7 @@ qml_binaries, qml_datas = pyside6_library_info.collect_qtqml_files()
 root = Path(pyside6_library_info.location["QmlImportsPath"]).resolve()
 modules = {
     "QtQml", "QtQml/Models", "QtQml/WorkerScript", "QtQuick", "QtQuick/Window",
-    "QtQuick/Layouts", "QtQuick/Templates", "QtQuick/Controls",
+    "QtQuick/Layouts", "QtQuick/Templates", "QtQuick/Controls", "QtQuick/Shapes",
     "QtQuick/Controls/Basic", "QtQuick/Controls/Basic/impl", "QtQuick/Controls/impl",
 }
 

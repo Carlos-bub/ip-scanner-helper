@@ -20,5 +20,8 @@ QtObject {
     readonly property color disabled: dark ? "#252c34" : "#f0f2f4"
     readonly property color disabledInk: dark ? "#77838e" : "#8c97a2"
     readonly property color warning: dark ? "#dfbf78" : "#8b6b2e"
+    readonly property color menuHighlight: dark ? "#314d43" : "#e4eee9"
+    readonly property color menuDisabledInk: dark ? "#9ba8b6" : "#687681"
+    readonly property color menuBorder: dark ? "#52606f" : "#cad3db"
     readonly property string font: "Segoe UI"
 }

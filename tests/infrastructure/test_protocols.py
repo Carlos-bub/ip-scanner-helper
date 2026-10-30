@@ -4,6 +4,13 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from ip_scanner_helper.infrastructure.network.certificates import certificate_name
+from ip_scanner_helper.domain.names import LocalName
+from ip_scanner_helper.infrastructure.network.mdns_llmnr import (
+    build_reverse_ptr_query,
+    decode_dns_name,
+    encode_dns_name,
+    parse_dns_name_response,
+)
 from ip_scanner_helper.infrastructure.network.resolver import NetworkResolver
 from ip_scanner_helper.infrastructure.network.snmp import encode_oid, encode_tlv
 from ip_scanner_helper.infrastructure.network.switch_port_mapper import SwitchPortMapper, WalkResult
@@ -91,3 +98,34 @@ class ProtocolTests(unittest.TestCase):
              patch("ip_scanner_helper.infrastructure.network.switch_port_mapper.snmp_walk_tree", side_effect=walk):
             ports = SwitchPortMapper.mapear_switch("192.0.2.1")
         self.assertTrue(ports[0]["coleta_parcial"])
+
+    def test_mdns_and_llmnr_wire_packets_and_netbios_fallback(self):
+        import struct
+        query = build_reverse_ptr_query("192.0.2.10", transaction_id=0x4D44, unicast_response=True)
+        qname, q_end = decode_dns_name(query, 12)
+        self.assertEqual(qname, "10.2.0.192.in-addr.arpa")
+        rdata = encode_dns_name("MacBook-Pro.local")
+        answer = (
+            struct.pack("!HHHHHH", 0x4D44, 0x8400, 1, 1, 0, 0)
+            + query[12:q_end + 4]
+            + b"\xc0\x0c"
+            + struct.pack("!HHIH", 12, 1, 120, len(rdata))
+            + rdata
+        )
+        self.assertEqual(parse_dns_name_response(answer, expected_ip="192.0.2.10", expected_id=0x4D44), "MacBook-Pro.local")
+        self.assertIsNone(parse_dns_name_response(answer, expected_ip="192.0.2.10", expected_id=0x4C4C))
+
+        # Cyclic pointer protection
+        cyclic = struct.pack("!HHHHHH", 0x4D44, 0x8400, 0, 1, 0, 0) + b"\xc0\x0c" + struct.pack("!HHIH", 12, 1, 60, 2) + b"\xc0\x0c"
+        self.assertIsNone(parse_dns_name_response(cyclic, expected_ip="192.0.2.10", expected_id=0x4D44))
+
+        # NetBIOS falls back to mDNS (UDP 5353) when UDP 137 is unreachable
+        def udp_side_effect(ip, port, payload, timeout, **kwargs):
+            if port == 137:
+                raise OSError("UDP 137 unreachable")
+            if port == 5353:
+                return answer
+            raise AssertionError(f"Unexpected UDP port {port}")
+
+        with patch.object(NetworkResolver, "_udp_exchange", side_effect=udp_side_effect):
+            self.assertEqual(NetworkResolver.query_netbios("192.0.2.10"), LocalName("MacBook-Pro.local", "mDNS"))

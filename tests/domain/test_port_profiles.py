@@ -8,7 +8,7 @@ from ip_scanner_helper.domain.preferences import Preferences
 class PortProfileTests(unittest.TestCase):
     def test_standard_preserves_original_ports_order_and_labels(self):
         self.assertEqual(STANDARD_PROFILE.tcp_mapping(), {21: "FTP", 22: "SSH", 23: "Telnet", 53: "DNS", 80: "HTTP", 443: "HTTPS",
-                         445: "SMB", 5060: "SIP-VoIP", 515: "LPD-Print", 3389: "RDP", 8080: "HTTP-Alt", 8443: "HTTPS-Alt", 9100: "RAW-Print"})
+                         445: "SMB", 4899: "Radmin", 5060: "SIP-VoIP", 515: "LPD-Print", 3389: "RDP", 8080: "HTTP-Alt", 8443: "HTTPS-Alt", 9100: "RAW-Print"})
         self.assertEqual(len(BUILTIN_PROFILES), 5)
 
     def test_custom_editor_roundtrip_and_immutable_ports(self):

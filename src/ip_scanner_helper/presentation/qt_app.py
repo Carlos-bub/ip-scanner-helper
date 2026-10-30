@@ -37,7 +37,8 @@ def create_window(controller):
     return engine, engine.rootObjects()[0]
 
 
-def run(args, *, service, desktop, preferences_store=None, credential_vault=None, history_service=None):
+def run(args, *, service, desktop, preferences_store=None, credential_vault=None, history_service=None,
+        operations_repository=None, windows_administration=None):
     app = QApplication.instance() or QApplication([sys.argv[0]])
     app.setApplicationName("IP Scanner Helper")
     app.setOrganizationName("IPScannerHelper")
@@ -48,7 +49,8 @@ def run(args, *, service, desktop, preferences_store=None, credential_vault=None
     preferences = preferences_store.load() if preferences_store is not None else Preferences()
     controller = ScannerController(service=service, desktop=desktop, demo=demo,
                                    preferences=preferences, preferences_store=preferences_store, credential_vault=credential_vault,
-                                   history_service=history_service)
+                                   history_service=history_service, operations_repository=operations_repository,
+                                   windows_administration=windows_administration)
     try:
         engine, window = create_window(controller)
     except Exception:
@@ -71,15 +73,18 @@ def run(args, *, service, desktop, preferences_store=None, credential_vault=None
                 assert controller.table.rowCount() == 6, "Inventário de demonstração incompleto"
                 assert not controller.state["detailsOpen"], "Detalhes devem iniciar fechados"
                 assert window.findChild(QObject, "inventoryTable") is not None, "Tabela não carregou"
-                html = desktop.render_map(controller.devices, controller._gateway)
-                assert "__GRAPH_DATA__" not in html, "Template HTML incompleto"
-                assert "__TOPOLOGY_LAYOUT__" not in html and "__TOPOLOGY_MAP__" not in html, "Scripts do mapa ausentes"
+                logo = window.findChild(QObject, "appLogo")
+                assert logo is not None and logo.property("progress") == 1.0 and logo.implicitWidth() > 0, "Logo não carregou"
+                for size in (16, 32, 256):
+                    assert not app.windowIcon().pixmap(size, size).isNull(), f"Ícone de {size}px não carregou"
+                assert len(controller.topologySnapshot()["nodes"]) == 6, "Topologia nativa incompleta"
+                assert window.findChild(QObject, "topologyPage") is not None, "Topologia nativa não carregou"
                 assert not engine.qml_warnings, "Avisos QML: " + "; ".join(engine.qml_warnings)
             if args.screenshot:
                 path = Path(args.screenshot).resolve()
                 path.parent.mkdir(parents=True, exist_ok=True)
                 assert window.grabWindow().save(str(path)), "Não foi possível salvar a captura"
-            logger.info("Self-check OK: Qt Quick, inventário, recursos e mapa offline")
+            logger.info("Self-check OK: Qt Quick, inventário, recursos e topologia nativa")
         except Exception as exc:
             failures.append(exc)
             logger.exception("Self-check falhou")

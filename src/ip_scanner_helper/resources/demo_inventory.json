@@ -1,7 +1,7 @@
 [
   {
     "ip": "192.0.2.2", "nome": "SW-LAB-01", "fabricante": "Fabricante fictício", "tipo": "Switch",
-    "latencia": "1 ms", "latencia_ms": 1, "ttl": 255, "so_estimado": "Rede / Cisco (TTL 255)",
+    "latencia": "1 ms", "latencia_ms": 1, "ttl": 255, "so_estimado": "SO indeterminado (TTL 255; baixa confiança)",
     "mac": "02:00:00:00:00:02", "origem_mac": "Demonstração",
     "portas": "SSH(22) · HTTPS(443)", "origem": "SNMP simulado", "confianca": "Alta",
     "evidencia_categoria": "Descrição SNMP simulada: Managed switch", "evidencias": ["Dados fictícios"],
@@ -10,17 +10,17 @@
   },
   {
     "ip": "192.0.2.10", "nome": "ESTACAO-DESIGN", "fabricante": "Fabricante fictício", "tipo": "Estação",
-    "latencia": "< 1 ms", "latencia_ms": null, "ttl": 128, "so_estimado": "Windows (TTL 128)",
+    "latencia": "< 1 ms", "latencia_ms": null, "ttl": 128, "so_estimado": "Windows possível (TTL 128; baixa confiança)",
     "mac": "02:00:00:00:00:10", "origem_mac": "Demonstração",
     "portas": "SMB(445) · RDP(3389)", "origem": "DNS simulado", "confianca": "Baixa",
-    "evidencia_categoria": "Apenas SMB/RDP ativos; perfil típico de estação (função não confirmada)", "evidencias": ["Dados fictícios"],
+    "evidencia_categoria": "Estação declarada para esta demonstração; SMB/RDP não comprovam a função", "evidencias": ["Dados fictícios"],
     "status": "Demonstração — dados fictícios", "snmp_descr": "Não disponível", "ssl_cn": "estacao.example",
     "web_title": "Não disponível", "netbios_name": "ESTACAO-DESIGN", "dns_ptr": "estacao.example",
     "switch_observations": [{"switch_ip": "192.0.2.2", "port": "Gi1/0/4", "direct_link_confirmed": false}]
   },
   {
     "ip": "192.0.2.11", "nome": "IMPRESSORA-LAB", "fabricante": "Fabricante fictício", "tipo": "Impressora",
-    "latencia": "2 ms", "latencia_ms": 2, "ttl": 64, "so_estimado": "Linux / Embarcado (TTL 64)",
+    "latencia": "2 ms", "latencia_ms": 2, "ttl": 64, "so_estimado": "Linux/Unix ou embarcado possível (TTL 64; baixa confiança)",
     "mac": "02:00:00:00:00:11", "origem_mac": "Demonstração",
     "portas": "HTTP(80) · RAW-Print(9100)", "origem": "PJL simulado", "confianca": "Alta",
     "evidencia_categoria": "Modelo PJL simulado", "evidencias": ["Dados fictícios"], "status": "Demonstração — dados fictícios",

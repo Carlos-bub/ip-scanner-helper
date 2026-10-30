@@ -33,6 +33,22 @@ class FakeService:
 
 
 class QtControllerTests(unittest.TestCase):
+    def test_finished_scan_summary_uses_inventory_even_with_search_hiding_rows(self):
+        c = self.live()
+        c.setTarget("192.0.2.10")
+        c.startScan("public", 1, 20)
+        c.search("nao-existe")
+        c.service.events.put(ScanEvent("current", "device", {"device": {
+            "ip": "192.0.2.10", "nome": "Dispositivo ativo", "tipo": "Dispositivo não identificado"}}))
+        c.service.events.put(ScanEvent("current", "finished", {
+            "completed": 1, "total": 1, "errors": 0, "cancelled": False, "limited_targets": 0}))
+        c.poll()
+        self.assertEqual(c.state["visibleCount"], 0)
+        self.assertIn("Equipamentos com resposta confirmada: 1", c.state["scanSummary"])
+        self.assertIn("Sem nome obtido: 1", c.state["scanSummary"])
+        c.startScan("public", 1, 20)
+        self.assertEqual(c.state["scanSummary"], "")
+
     def test_drawio_save_dialog_exports_editable_xml_with_the_inventory(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "rede.drawio"
@@ -273,6 +289,97 @@ class QtControllerTests(unittest.TestCase):
         self.assertFalse(c.devices[0]["coleta_completa"])
         self.assertEqual(c.state["progress"], 0)
 
+    def test_wol_rejects_missing_interface_without_starting_discovery(self):
+        c = self.live()
+        c.selectRow(0)
+        c._data["selected"]["mac"] = "00:11:22:33:44:55"
+        notices = []
+        c.notice.connect(lambda title, text: notices.append(text))
+        with patch.object(c, "_async") as worker:
+            c.action("wol")
+        worker.assert_not_called()
+        self.assertFalse(c.state["wolBusy"])
+        self.assertTrue(any("Selecione uma interface" in text for text in notices))
+
+    def test_wol_discards_changed_interface_and_late_discovery_after_close(self):
+        for change in ("disconnected", "prefix", "selection", "closed"):
+            with self.subTest(change=change):
+                c = self.live()
+                c.selectRow(0)
+                c._data["selected"]["mac"] = "00:11:22:33:44:55"
+                interface = LocalInterface("Lab", "192.0.2.1", 24, None, "lab")
+                c._interfaces = [interface]
+                c._data["interfaceIndex"] = 0
+                with patch.object(c, "_async") as worker:
+                    c.action("wol")
+                    checked = worker.call_args.args[2]
+                    c.action("wol")
+                    self.assertEqual(worker.call_count, 1)
+                    interfaces = [interface]
+                    if change == "disconnected":
+                        interfaces = []
+                    elif change == "prefix":
+                        interfaces = [replace(interface, prefix=25)]
+                    elif change == "selection":
+                        c._data["interfaceIndex"] = -1
+                    else:
+                        c._closed = True
+                    checked(interfaces, None)
+                    self.assertEqual(worker.call_count, 1)
+                    self.assertFalse(c.state["wolBusy"])
+                c._closed = False
+
+    def test_wol_send_failure_returns_notice_and_releases_busy_state(self):
+        c = self.live()
+        c.selectRow(0)
+        c._data["selected"]["mac"] = "00:11:22:33:44:55"
+        interface = LocalInterface("Lab", "192.0.2.1", 24, None)
+        c._interfaces = [interface]
+        c._data["interfaceIndex"] = 0
+        notices = []
+        c.notice.connect(lambda title, text: notices.append((title, text)))
+        def failed_send(*args):
+            raise OSError("Broadcast bloqueado")
+        c.desktop = replace(c.desktop, wake_on_lan=failed_send)
+        with patch.object(c, "_async") as worker:
+            c.action("wol")
+            worker.call_args.args[2]([interface], None)
+            operation, finished = worker.call_args.args[1:]
+            self.assertTrue(c.state["wolBusy"])
+            finished(operation(), None)
+        self.assertFalse(c.state["wolBusy"])
+        self.assertIn(("Não foi possível executar a ação", "Broadcast bloqueado"), notices)
+        self.assertFalse(any(title == "Wake-on-LAN enviado" for title, _ in notices))
+
+    def test_tracert_and_optional_clients_use_validated_ip_and_separate_arguments(self):
+        c = self.live()
+        c.selectRow(0)
+        with patch("ip_scanner_helper.presentation.qt_controller.subprocess.Popen") as popen:
+            c.action("tracert")
+            self.assertEqual(popen.call_args.args[0], ["cmd.exe", "/k", "tracert", "-d", "192.0.2.2"])
+            for tool in ("telnet", "ftp"):
+                with self.subTest(tool=tool), patch("ip_scanner_helper.presentation.qt_controller.shutil.which", return_value="C:\\Network Tools\\" + tool + ".exe"):
+                    c.action(tool)
+                    self.assertEqual(popen.call_args.args[0], ["C:\\Network Tools\\" + tool + ".exe", "192.0.2.2"])
+                    self.assertNotIn("shell", popen.call_args.kwargs)
+            popen.reset_mock()
+            c._data["selected"]["ip"] = "192.0.2.2 & unexpected"
+            c.action("tracert")
+            popen.assert_not_called()
+
+    def test_missing_optional_clients_report_unavailable_without_launching(self):
+        c = self.live()
+        c.selectRow(0)
+        notices = []
+        c.notice.connect(lambda title, text: notices.append((title, text)))
+        with patch("ip_scanner_helper.presentation.qt_controller.subprocess.Popen") as popen, \
+             patch("ip_scanner_helper.presentation.qt_controller.shutil.which", return_value=None):
+            for tool in ("telnet", "ftp"):
+                c.action(tool)
+            popen.assert_not_called()
+        self.assertEqual(len(notices), 2)
+        self.assertTrue(all(title == "Ferramenta indisponível" for title, _ in notices))
+
     def test_quick_actions_and_wake_on_lan_magic_packet(self):
         packet = build_magic_packet("00-11-22-33-44-55")
         self.assertEqual(len(packet), 102)
@@ -285,7 +392,7 @@ class QtControllerTests(unittest.TestCase):
 
         with patch("ip_scanner_helper.infrastructure.network.wol.socket.socket") as mock_sock:
             sock_instance = mock_sock.return_value.__enter__.return_value
-            normalized = send_wake_on_lan("00:11:22:33:44:55", "192.0.2.10")
+            normalized = send_wake_on_lan("00:11:22:33:44:55", "192.0.2.10", LocalInterface("Lab", "192.0.2.1", 24, None))
             self.assertEqual(normalized, "00:11:22:33:44:55")
             self.assertTrue(sock_instance.sendto.called)
 
@@ -296,7 +403,11 @@ class QtControllerTests(unittest.TestCase):
         notices = []
         c.notice.connect(lambda title, text: notices.append((title, text)))
         wol_calls = []
-        c.desktop = replace(c.desktop, wake_on_lan=lambda mac, ip: (wol_calls.append((mac, ip)) or "00:11:22:33:44:55"))
+        interface = LocalInterface("Lab", "192.0.2.1", 24, None)
+        c._interfaces = [interface]
+        c._data["interfaceIndex"] = 0
+        c.desktop = replace(c.desktop, discover_interfaces=lambda: [interface],
+                            wake_on_lan=lambda mac, ip, nic: (wol_calls.append((mac, ip, nic)) or mac))
         with patch("ip_scanner_helper.presentation.qt_controller.subprocess.Popen") as popen, \
              patch("ip_scanner_helper.presentation.qt_controller.QDesktopServices.openUrl") as open_url:
             c.action("smb")
@@ -306,8 +417,19 @@ class QtControllerTests(unittest.TestCase):
             c.action("https")
             self.assertEqual(open_url.call_args.args[0].toString(), "https://192.0.2.2:8443")
             c.action("wol")
-            self.assertEqual(wol_calls, [("00:11:22:33:44:55", "192.0.2.2")])
+            import time
+            deadline = time.monotonic() + 3
+            while c.state["wolBusy"] and time.monotonic() < deadline:
+                c.poll()
+                time.sleep(.005)
+            self.assertFalse(c.state["wolBusy"])
+            self.assertEqual(wol_calls, [("00:11:22:33:44:55", "192.0.2.2", interface)])
             self.assertTrue(any(title == "Wake-on-LAN enviado" for title, _ in notices))
+            self.assertTrue(any("192.0.2.255" in text and "não confirma" in text for _, text in notices))
+
+            with patch("ip_scanner_helper.presentation.qt_controller.shutil.which", return_value="C:\\Tools\\radmin.exe"):
+                c.action("radmin")
+                popen.assert_called_with(["C:\\Tools\\radmin.exe", "/connect:192.0.2.2:4899"])
 
 
 if __name__ == "__main__":
