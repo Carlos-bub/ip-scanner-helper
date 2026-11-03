@@ -93,7 +93,7 @@ def main(capture=False):
         for width, height in ((960, 640), (1100, 720), (1440, 900)):
             window.resize(width, height)
             QTest.qWait(150)
-            assert table.width() > width - 60
+            wait_for(lambda: table.width() > window.width() - 60)
             if width == 960:
                 save("desktop-compact.png")
                 click(options)

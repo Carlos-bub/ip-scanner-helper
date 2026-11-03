@@ -2,8 +2,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import json
 from threading import Event
-import time
 import unittest
+from unittest.mock import patch
 
 from ip_scanner_helper.application.observations import (PROBES, ProbeObservation, ProbeRecorder, ScanCancelled, ScanMetrics)
 from ip_scanner_helper.application.errors import ProbeTimeout, TargetBudgetExceeded
@@ -61,11 +61,13 @@ class ObservationTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(metrics.observe, [record] * 200))
         metrics.found()
-        report = metrics.snapshot(time.monotonic() - .01)
+        cancelled_at = metrics.started + .02
+        with patch("ip_scanner_helper.application.observations.time.monotonic", return_value=cancelled_at + .01):
+            report = metrics.snapshot(cancelled_at)
         self.assertEqual(report["probes"]["tcp"]["result"], 200)
         self.assertAlmostEqual(report["probes"]["tcp"]["duration_s"], .4)
         self.assertIsNotNone(report["first_result_s"])
-        self.assertGreaterEqual(report["cancel_to_finish_s"], .01)
+        self.assertAlmostEqual(report["cancel_to_finish_s"], .01)
         report["probes"]["tcp"]["result"] = -1
         self.assertEqual(metrics.snapshot()["probes"]["tcp"]["result"], 200)
         self.assertEqual(set(asdict(record)), {"probe", "outcome", "started_at", "duration_s"})

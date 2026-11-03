@@ -69,6 +69,18 @@ Extraia o ZIP Windows inteiro e mantenha `_internal` junto ao executável.
 Binários, ZIPs, bancos, logs e planejamento interno não fazem parte do commit;
 a publicação no GitHub Releases anexa os artefatos separadamente.
 
+## Acompanhamento do CI
+
+A primeira execução no GitHub Actions expôs duas suposições dos testes: a
+comparação exata de um intervalo decimal de 10 ms e o uso da largura solicitada
+como se fosse a largura efetiva da janela no runner. O acompanhamento na main
+usa relógio simulado com comparação aproximada e aguarda a tabela ocupar a
+largura real da janela. São ajustes de testes; os arquivos do aplicativo não
+foram alterados e a tag/artefatos 2.4.0 permanecem preservados.
+
+O workflow executa a matriz Python 3.11/3.14 sem cancelar um job quando o outro
+falha. Pushes de tags deixam de duplicar a execução já iniciada pela branch.
+
 ## Conferência na rede de uso
 
 Esta etapa depende do ambiente do usuário e permanece pendente:
