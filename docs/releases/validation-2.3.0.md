@@ -1,11 +1,16 @@
-# Preparação da versão 2.3.0 — 30/10/2026
+# Validação da versão 2.3.0 — 03/11/2026
 
-**Estado: fontes preparadas; build e distribuição Windows pendentes.**
+**Estado: executável e pacotes validados localmente; publicação no GitHub Releases pendente.**
+
+Este registro corresponde aos artefatos 2.3.0 conferidos antes das correções
+de consultas sem resposta e dos recursos de ambientes, planilha completa e
+categorias em lote. Essas alterações pertencem à versão 2.4.0 e não estão
+nos artefatos 2.3.0 preservados.
 
 Ambiente local: Windows, Python 3.14.6 e PySide6 Essentials 6.12.
-A suíte executou **486 testes de lógica: 485 aprovados e 1 ignorado**.
-A inicialização e autoverificação da interface Qt também passaram, sem gerar
-uma distribuição do aplicativo.
+A validação das fontes em 30/10/2026 executou **486 testes de lógica:
+485 aprovados e 1 ignorado**. A inicialização Qt passou. Em 03/11/2026,
+a distribuição Windows e os dois ZIPs foram conferidos por manifesto e hashes.
 
 ## Distribuição
 
@@ -39,8 +44,24 @@ aninhados; alteração transitória de fontes durante a escrita; falha de grava�
 no ZIP; falha de publicação; restauração incompleta com cópias preservadas.
 
 Os testes não chamam PyInstaller ou executam os binários fictícios. Somente
-ZIPs de teste em pastas temporárias são gerados. Os pacotes Windows antigos
-em `dist/portfolio/` não foram substituídos.
+ZIPs de teste em pastas temporárias são gerados.
+
+## Executável e pacotes Windows
+
+A distribuição 2.3.0 está em
+`dist/portfolio/2.3.0/IP_Scanner_Helper/IP_Scanner_Helper.exe`.
+O relatório formato 2 registra autoverificação e auxiliar Windows aprovados.
+A conferência independente confirmou:
+
+- 519 arquivos do aplicativo com os mesmos caminhos e hashes do manifesto.
+- QML, ícones, base OUI, dados fictícios, templates, licença MIT e avisos/textos
+  de terceiros idênticos às fontes utilizadas no build.
+- ZIP Windows com CRC válido e todos os arquivos iguais ao aplicativo validado.
+- ZIP de fontes com CRC válido e todos os arquivos públicos iguais às fontes.
+- Os dois SHA-256 correspondem a `dist/portfolio/SHA256SUMS.txt`.
+
+O executável, `_internal/` e `LEIA-ME.txt` devem permanecer juntos. Nenhum
+binário ou ZIP foi adicionado ao Git. As versões anteriores foram preservadas.
 
 ## Reproduzir
 
@@ -56,7 +77,8 @@ versionável.
 
 ## Pendências da entrega
 
-Gerar a distribuição 2.3.0 a partir das fontes finais, executar a autoverificação
-do executável e revisar os fluxos no pacote gerado antes da publicação.
-Os testes com fixtures não homologam precisão em redes reais, integração com
-equipamentos ou escalas de DPI do Windows. Hashes não são assinaturas digitais.
+Publicar os dois ZIPs e `SHA256SUMS.txt` no GitHub Releases após verificar
+acesso ao repositório. A validação automatizada do executável não substitui
+uma revisão manual completa dos fluxos no pacote distribuído. Testes com
+fixtures não homologam precisão em redes reais, integração com equipamentos
+ou escalas de DPI do Windows. Hashes não são assinaturas digitais.

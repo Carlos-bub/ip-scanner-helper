@@ -36,7 +36,7 @@ ColumnLayout {
                 id: environmentField; objectName: "environmentField"
                 Layout.fillWidth: true; maximumLength: 120; rightPadding: 34
                 text: bar.state.environmentName; placeholderText: "Nome da rede"
-                enabled: !bar.state.scanning
+                enabled: !bar.state.scanning && !scanner.bulkCategories.state.busy
                 onTextEdited: scanner.setEnvironmentName(text)
                 Accessible.description: "Nome exclusivo desta rede para favoritos, identificação e histórico."
                 AppButton {

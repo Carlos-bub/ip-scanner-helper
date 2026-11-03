@@ -1,10 +1,27 @@
 from copy import deepcopy
 from unittest import TestCase
 
-from ip_scanner_helper.domain.recognition import apply_labels, device_label
+from ip_scanner_helper.domain.recognition import apply_labels, device_label, category_batch, category_origin
 
 
 class RecognitionTests(TestCase):
+    def test_category_batch_requires_current_mac_and_captures_expected_registration(self):
+        saved = dict(device_label("192.0.2.2", "Apelido preservado", "Estação", "00:11:22:33:44:55"), updated_at="stamp")
+        device = dict(ip=saved["ip"], mac=saved["mac"], origem_mac="ARP atual")
+        update = category_batch([device], [saved])[0]
+        self.assertEqual(update["expected"]["name"], "Apelido preservado")
+        self.assertEqual(update["mac"], saved["mac"])
+        with self.assertRaisesRegex(ValueError, "MAC"):
+            category_batch([dict(device, origem_mac="Cache ARP")], [saved])
+        self.assertEqual(category_batch([dict(ip="192.0.2.3")], [])[0]["mac"], "")
+
+    def test_category_origin_distinguishes_a_manual_name_from_a_manual_category(self):
+        device = dict(ip="192.0.2.1", tipo="Switch", confianca="Alta")
+        name_only = apply_labels([device], [device_label(device["ip"], "Meu switch", "")])[0]
+        self.assertEqual(category_origin(name_only), "Automática")
+        explicit = apply_labels([device], [device_label(device["ip"], "", "Firewall")])[0]
+        self.assertEqual(category_origin(explicit), "Manual")
+
     def test_explicit_category_and_alias_preserve_the_automatic_result(self):
         original = dict(ip="192.0.2.1", nome="Dispositivo ativo", tipo="Dispositivo não identificado")
         before = deepcopy(original)

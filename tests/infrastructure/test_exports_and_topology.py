@@ -39,6 +39,18 @@ class ExportTests(unittest.TestCase):
             export_json(path, data)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), data)
 
+    def test_csv_without_responses_keeps_inventory_columns_and_blank_cells(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "empty.csv"
+            export_csv(path, [{"ip": "192.0.2.1"}, {"ip": "192.0.2.2"}])
+            with path.open(encoding="utf-8-sig", newline="") as file:
+                reader = csv.DictReader(file, delimiter=";")
+                rows = list(reader)
+            self.assertEqual(reader.fieldnames[0], "ip")
+            self.assertTrue({"nome", "tipo", "mac", "fabricante", "status"}.issubset(reader.fieldnames))
+            self.assertEqual([row["ip"] for row in rows], ["192.0.2.1", "192.0.2.2"])
+            self.assertTrue(all(value == "" for row in rows for key, value in row.items() if key != "ip"))
+
     def test_html_escapes_script_breakout_and_round_trips_data(self):
         payload = '</script><script>alert("x")</script> & __GATEWAY__'
         devices = [{"ip": "192.0.2.1", "nome": payload, "tipo": "Estação"}]

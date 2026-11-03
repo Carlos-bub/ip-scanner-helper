@@ -45,6 +45,10 @@ class OperationsController(QObject):
     def _refresh_environments(self):
         if self.repository is None or self.scanner.demo:
             return
+        manager = getattr(self.scanner, "_environments", None)
+        if manager is not None and manager.state["enabled"]:
+            manager.refresh()
+            return
         def received(labels, error):
             if not error:
                 self._data["environmentOptions"] = ["Ambientes salvos", *labels]
@@ -94,7 +98,7 @@ class OperationsController(QObject):
     @Slot()
     def toggleFavorite(self):
         c = self.scanner
-        if c._closed or self._data["favoritesBusy"]:
+        if c._closed or self._data["favoritesBusy"] or c.history.state["blocking"]:
             return
         try:
             environment_key(self._environment)

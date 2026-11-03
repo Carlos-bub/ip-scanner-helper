@@ -46,6 +46,41 @@ Reservas e tags são registros manuais separados das descobertas e vinculados ao
 
 O backup reúne todas as sessões e reservas. A restauração substitui esse conjunto; não combina dois bancos. Ela não altera preferências nem o cofre de credenciais.
 
+## Gestão de ambientes
+
+Em **Configurações → Ambientes**, a lista reúne todos os ambientes confirmados
+encontrados nas coletas armazenadas, nas reservas e nos cadastros manuais. A
+lista não fica limitada às 200 coletas recentes exibidas na página Histórico.
+
+- **Arquivar:** retira o ambiente da seleção de coleta sem excluir registros.
+  O histórico continua acessível e segue a política de retenção configurada.
+- **Restaurar:** devolve um ambiente arquivado à seleção. Para fazer uma nova
+  coleta nesse ambiente, restaure-o primeiro.
+- **Excluir…:** mostra as quantidades de coletas, reservas com suas tags,
+  favoritos e identificações. A confirmação exige o nome exato, incluindo
+  maiúsculas. Alterações nos dados após a revisão invalidam a prévia.
+
+A gestão aguarda coletas, consultas e gravações pendentes. Uma sessão sem
+encerramento registrado no ambiente impede a exclusão definitiva; arquivar
+continua sendo uma alternativa para retirá-lo da lista.
+
+Antes da exclusão, uma pasta `pre-environment-delete-<identificador>` é criada
+ao lado do banco, com `inventory.sqlite` e `operations.sqlite`. O caminho aparece
+na tela ao concluir. São cópias completas dos bancos, contendo dados dos demais
+ambientes também; não as publique. Falha de backup impede a exclusão. O histórico
+e os cadastros são excluídos em uma transação SQLite que abrange os dois bancos.
+Outras instâncias devem estar fechadas; bancos em WAL não são usados nessa operação.
+
+O backup `inventory.sqlite` pode ser usado no fluxo de restauração do histórico.
+A restauração de `operations.sqlite` exige fechar o aplicativo e substituir
+manualmente `operations.db`, preservando uma cópia do arquivo atual. Restaurar
+essas cópias restaura os bancos inteiros, não somente o ambiente excluído.
+
+Preferências e cofre SNMP são preservados. Eventuais vínculos de credenciais ao
+nome do ambiente também permanecem; revise-os separadamente em Credenciais.
+As observações históricas de contexto não confirmado não são atribuídas a um
+ambiente apenas por coincidência de nome, IP ou faixa.
+
 ## Limites e validação
 
 - Até 4.096 alvos e 16 MiB de snapshot por sessão; banco limitado a 256 MiB.

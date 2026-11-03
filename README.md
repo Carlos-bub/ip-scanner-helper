@@ -14,15 +14,15 @@ python -m venv .venv
 
 Requisitos: Windows 10/11 x64 e Python 3.11 ou superior. O modo `--demo` usa seis equipamentos fictícios em `192.0.2.0/24`, sem descobrir interfaces, consultar a rede ou acessar preferências pessoais. As ações de rede ficam desabilitadas.
 
-As fontes preparam a versão **2.3.0**. As capturas mostram a interface atual; a distribuição Windows 2.2.1 foi gerada antes desta reorganização visual.
+A versão **2.4.0** possui build Windows validada. As capturas mostram a interface com dados fictícios. Os pacotes ficam em `dist/portfolio/`, fora do Git; veja o [relatório de validação](docs/releases/validation-2.4.0.md).
 
 ## Recursos
 
 - **Inventário:** busca por IP, nome, usuário ou serviço; filtros, colunas configuráveis, favoritos e exportação CSV/JSON.
-- **Identificação:** nomes e categorias acompanhados de origem e evidências; edição manual por ambiente sem substituir a observação original.
+- **Identificação:** nomes e categorias acompanhados de origem e evidências; edição manual por ambiente e categorias em lote, preservando apelidos e observações originais.
 - **Topologia nativa:** agrupamentos recolhíveis, busca, zoom, arraste e enquadramento; exportação de diagramas Draw.io e Graphviz.
 - **Switches:** tabelas MAC, interfaces, vizinhos LLDP/CDP e evidências de VLAN consultados sob demanda.
-- **Histórico e IPAM:** snapshots SQLite, comparação de coletas, mapa de endereços, reservas e tags por ambiente.
+- **Histórico e IPAM:** snapshots SQLite, comparação de coletas, mapa de endereços, reservas e tags; arquivamento de ambientes e exclusão com revisão e backups.
 - **Operações Windows:** consulta opcional de sessões e compartilhamentos SMB, Wake-on-LAN e revisão/confirmação de desligamento ou reinício remoto.
 - **Configurações:** perfis TCP, tempos por sonda, limite de consultas, agenda local, cofre SNMP protegido por DPAPI e manutenção do banco.
 - **Coleta progressiva:** publicação de presença antes de terminar a identificação, cancelamento e sinalização explícita de resultados incompletos.
@@ -80,6 +80,8 @@ Para regenerar as capturas com dados fictícios:
 ```
 
 A versão vem de `pyproject.toml`. Distribua a pasta inteira do aplicativo, incluindo `_internal`. Os ZIPs e checksums ficam em `dist/portfolio/`, fora do versionamento. O empacotamento confere todos os arquivos do aplicativo contra o manifesto validado, incluindo DLLs, QML, recursos e licenças. Logs, bancos, credenciais, capturas de rede, temporários e estudos internos ficam fora das distribuições. Veja o [contrato de distribuição](docs/guides/distribution.md).
+
+O CSV inclui todos os IPs consultados, em ordem numérica. Endereços sem observação ficam somente com o IP preenchido; filtros da tabela não reduzem a planilha.
 
 ## Dados locais
 

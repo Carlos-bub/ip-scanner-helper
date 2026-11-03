@@ -7,6 +7,7 @@ from threading import Event, Lock, Thread
 from uuid import uuid4
 
 from ip_scanner_helper.application.history_ports import HistoryStore
+from ip_scanner_helper.application.environment_ports import EnvironmentRepository
 from ip_scanner_helper.domain.history import sanitize_reservation, sanitize_snapshot, validate_environment_id
 
 
@@ -24,7 +25,8 @@ class HistoryActionError(ValueError):
 
 _ACTIONS = frozenset(("initialize", "save_session", "list_sessions", "load_session", "list_reservations",
                       "save_reservation", "delete_reservation", "backup", "restore", "database_info",
-                      "maintenance_preview", "maintain", "address_context"))
+                      "maintenance_preview", "maintain", "address_context", "environment_list",
+                      "environment_archive", "environment_preview", "environment_delete"))
 logger = logging.getLogger(__name__)
 
 
@@ -36,10 +38,11 @@ class HistoryService:
     false result means the worker is still finishing and may be joined again.
     """
 
-    def __init__(self, store: HistoryStore, queue_size=32):
+    def __init__(self, store: HistoryStore, queue_size=32, *, environments: EnvironmentRepository | None = None):
         if isinstance(queue_size, bool) or not isinstance(queue_size, int) or not 1 <= queue_size <= 256:
             raise ValueError("Tamanho da fila de histórico inválido.")
         self.store = store
+        self.environments = environments
         self.events = Queue()
         self._commands = Queue(maxsize=queue_size)
         self._lock = Lock()
@@ -103,6 +106,12 @@ class HistoryService:
             return result
         if not self._initialized:
             raise RuntimeError("Histórico ainda não inicializado.")
+        if action.startswith("environment_"):
+            if self.environments is None:
+                raise ValueError("Gestão de ambientes indisponível.")
+            method = {"environment_list": "list_environments", "environment_archive": "set_archived",
+                      "environment_preview": "deletion_preview", "environment_delete": "delete_environment"}[action]
+            return getattr(self.environments, method)(*args)
         if action == "save_session":
             if len(args) != 1:
                 raise ValueError("Argumentos inválidos.")

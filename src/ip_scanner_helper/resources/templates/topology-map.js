@@ -521,7 +521,14 @@
   });
   document.addEventListener('pointerdown', event => {if (!event.target.closest('.filters')) document.querySelector('.filters').open = false;});
   let resizeTimer;
-  new ResizeObserver(() => {clearTimeout(resizeTimer); resizeTimer = setTimeout(() => {render(true);if(view.value==='tree' && selected) focusSwitch(selected);}, 80);}).observe(svg);
+  new ResizeObserver(() => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const focusKey = scene.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+      render(true, focusKey);
+      if (view.value === 'tree' && selected) focusSwitch(selected);
+    }, 80);
+  }).observe(svg);
   document.getElementById('graphKind').textContent = graph.example ? 'Exemplo fictício' : 'Inventário observado';
   view.dispatchEvent(new Event('change'));
 })();

@@ -51,3 +51,7 @@ jobs:
         run: python -m tests.smoke.smoke_history
       - name: Database maintenance smoke test (temporary SQLite data)
         run: python -m tests.smoke.smoke_database
+      - name: Environment lifecycle smoke test (temporary SQLite data)
+        run: python -m tests.smoke.smoke_environments
+      - name: Bulk categories smoke test (temporary SQLite, synthetic devices)
+        run: python -m tests.smoke.smoke_bulk_categories

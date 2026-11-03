@@ -1,6 +1,19 @@
 # Histórico de alterações
 
-## 2.3.0 — em preparação
+## 2.4.0 — 2026-11-03
+
+- Seleção múltipla de equipamentos observados e categoria manual em lote, com atalho Sem categoria, seleção dos resultados visíveis, revisão dos IPs/ambiente e restauração automática sem apagar apelidos.
+- Gravação atômica das categorias, conferência de cadastros concorrentes e MAC atual; histórico e observações originais preservados. Indicador Manual na tabela e origem da categoria nos detalhes.
+- Planilha CSV inclui todos os IPs da coleta em ordem numérica; endereços sem resposta ficam somente com o IP e demais células vazias. Escopo capturado da varredura ou histórico, independente de filtros e da faixa editada depois; favoritos usam apenas os alvos consultados. Exportação disponível mesmo sem equipamentos encontrados.
+- Configurações → Ambientes reúne redes de coletas, reservas, favoritos e identificações; permite arquivar/restaurar sem excluir dados e retirar arquivados da seleção de coleta.
+- Exclusão de ambiente com contagens por tipo, confirmação do nome exato, bloqueio de coletas sem encerramento e revisão invalidada quando os dados mudam. Backup dos dois bancos antes de uma transação única para histórico, reservas/tags, favoritos e identificações; demais ambientes, preferências e cofre preservados.
+- Teste gráfico reproduz arquivamento, restauração, cancelamento e exclusão com dados fictícios, em duas dimensões de janela. Cenários de ambientes e categorias em lote incluídos no CI.
+- Ausência de resposta PTR e das consultas mDNS/LLMNR não marca uma coleta executada como interrompida; a busca pelos demais nomes continua enquanto houver orçamento.
+- Última tentativa SNMP sem resposta não gera falsa incompletude por atraso de retorno do socket após as quatro consultas. Consultas ainda não executadas, limite por IP, espera por capacidade e lote TCP incompleto mantêm seus avisos.
+- Cobertura por testes simulados para silêncio, cancelamento, prazos, preservação de nomes SNMP, métricas e liberação tardia de recursos DNS.
+- Exemplos de topologia HTML preservam o foco de teclado ao redimensionar; teste de submenus usa clique explícito para evitar dependência do estado anterior do ponteiro.
+
+## 2.3.0 — 2026-11-03
 
 - Navegação por Dispositivos, Topologia, Endereços IP, Histórico e Configurações, com painel de equipamento compartilhado e detalhes sob demanda.
 - Barra de coleta com ambiente visível e parâmetros recolhidos; colunas essenciais IP, nome, categoria e estado da coleta.

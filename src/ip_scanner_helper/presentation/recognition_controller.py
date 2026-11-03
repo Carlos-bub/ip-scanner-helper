@@ -78,7 +78,7 @@ class RecognitionController(QObject):
 
     def _current(self):
         c = self.scanner
-        if c.demo or c._data["scanning"] or self._data["busy"] or c._data["viewMode"] == "history":
+        if c.demo or c._data["scanning"] or self._data["busy"] or c.history.state["blocking"] or c._data["viewMode"] == "history":
             raise ValueError("Aguarde o fim da coleta e selecione um equipamento do inventário atual.")
         device = next((item for item in c.devices if item["ip"] == c._selected_ip), None)
         if not device:

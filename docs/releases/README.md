@@ -5,7 +5,9 @@ Os comandos e links foram ajustados à estrutura atual do repositório.
 As capturas compartilhadas em `assets/screenshots/` acompanham a interface
 das fontes atuais; descrições históricas se referem à versão de cada relatório.
 
-- [Preparação 2.3.0 — fontes validadas, build pendente](validation-2.3.0.md)
+- [Versão 2.4.0](validation-2.4.0.md)
+
+- [Versão 2.3.0 — build Windows e pacotes validados](validation-2.3.0.md)
 
 - [Validação da reorganização da interface](validation-interface.md)
 

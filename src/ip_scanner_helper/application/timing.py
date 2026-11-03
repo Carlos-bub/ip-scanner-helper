@@ -28,12 +28,17 @@ class ProbeContext:
     def child(self, seconds):
         return ProbeContext(self.target_deadline, min(self.deadline, self.clock() + seconds), self.cancelled, self.clock)
 
-    def remaining(self):
+    def check_target(self):
+        """Check cancellation and the address budget, independently of a reply timeout."""
         if self.cancelled.is_set():
             raise ScanCancelled()
         now = self.clock()
         if now >= self.target_deadline:
             raise TargetBudgetExceeded()
+        return now
+
+    def remaining(self):
+        now = self.check_target()
         if now >= self.deadline:
             raise ProbeTimeout()
         return min(self.target_deadline, self.deadline) - now

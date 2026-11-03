@@ -1,4 +1,5 @@
 import ctypes as C
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 import gc
 from threading import BoundedSemaphore, Event
@@ -6,10 +7,12 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from ip_scanner_helper.application.errors import ProbeTimeout, ScanCancelled
+from ip_scanner_helper.application.errors import ProbeTimeout, ScanCancelled, TargetBudgetExceeded
 from ip_scanner_helper.application.timing import ProbeContext
+from ip_scanner_helper.application.scanner import ScanOptions, scan_device
 from ip_scanner_helper.infrastructure.network import windows_dns as dns
 from ip_scanner_helper.infrastructure.network.resolver import NetworkResolver
+from tests.application.test_timing import fixture_probe
 
 
 class DnsFixture:
@@ -88,16 +91,41 @@ class NativeDnsTests(unittest.TestCase):
             dns.query_ptr("192.0.2.1")
         self.assertEqual(dns.pending_query_count(), 0)
 
-    def test_timeout_requests_cancel_but_keeps_native_storage_until_late_callback(self):
+    def test_reply_timeout_is_empty_and_keeps_native_storage_until_late_callback(self):
         fixture = self.fixture(mode="pending")
-        with self.assertRaises(ProbeTimeout):
-            dns.query_ptr("192.0.2.1", timeout=.02)
+        self.assertIsNone(dns.query_ptr("192.0.2.1", timeout=.02))
         fixture.api.DnsCancelQuery.assert_called_once()
         self.assertEqual(dns.pending_query_count(), 1)
         gc.collect()
         fixture.complete()
         fixture.api.DnsFree.assert_called_once()
         self.assertEqual(dns.pending_query_count(), 0)
+
+    def test_target_deadline_still_raises_and_requests_native_cancel(self):
+        fixture = self.fixture(mode="pending")
+        context = ProbeContext.target(.02, Event())
+        with self.assertRaises(TargetBudgetExceeded):
+            dns.query_ptr("192.0.2.1", timeout=1, context=context)
+        fixture.api.DnsCancelQuery.assert_called_once()
+        self.assertEqual(dns.pending_query_count(), 1)
+        fixture.complete(status=995)
+        self.assertEqual(dns.pending_query_count(), 0)
+
+    def test_native_reply_timeout_allows_name_fallback_and_keeps_confirmed_status(self):
+        fixture = self.fixture(mode="pending")
+        resolver, _ = fixture_probe(ping_measurement=(True, 1), query_netbios="PC-LAB")
+        resolver.query_dns_ptr = NetworkResolver.query_dns_ptr
+        options = ScanOptions(mode="Rápido")
+        options = replace(options, timeouts=replace(options.timeouts, dns_ptr=.02))
+        observations = []
+        with patch("ip_scanner_helper.infrastructure.network.resolver.os.name", "nt"):
+            result = scan_device("192.0.2.1", options, Event(), {}, resolver=resolver,
+                                 observer=observations.append)
+        self.assertEqual(result["nome"], "PC-LAB")
+        self.assertEqual(result["status"], "Confirmado nesta varredura")
+        self.assertTrue(result["coleta_completa"])
+        self.assertEqual(next(item.outcome for item in observations if item.probe == "dns_ptr"), "no_result")
+        fixture.api.DnsCancelQuery.assert_called_once()
 
     def test_user_cancel_releases_worker_before_late_completion_and_suppresses_result(self):
         fixture = self.fixture(mode="pending")
@@ -118,9 +146,9 @@ class NativeDnsTests(unittest.TestCase):
         fixture = self.fixture(mode="pending")
         with patch.object(dns, "_slots", BoundedSemaphore(1)):
             try:
-                for _ in range(2):
-                    with self.assertRaises(ProbeTimeout):
-                        dns.query_ptr("192.0.2.1", timeout=.02)
+                self.assertIsNone(dns.query_ptr("192.0.2.1", timeout=.02))
+                with self.assertRaises(ProbeTimeout):
+                    dns.query_ptr("192.0.2.1", timeout=.02)
                 self.assertEqual(fixture.api.DnsQueryEx.call_count, 1)
                 self.assertEqual(dns.pending_query_count(), 1)
             finally:

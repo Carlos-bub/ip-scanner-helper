@@ -264,7 +264,12 @@ try {
         await pause(150);
         await client.evaluate(`for(let i=0;i<5;i++) document.getElementById('zoomIn').click(); [...document.querySelectorAll('.device')].at(-1).focus();`);
         const bounds = await client.evaluate(`(() => {const a=document.activeElement.getBoundingClientRect(),b=document.getElementById('map').getBoundingClientRect();return {a:a.toJSON(),b:b.toJSON(),focus:document.activeElement.getAttribute('data-focus'),transform:document.getElementById('scene').getAttribute('transform')};})()`);
+        assert(bounds.focus, 'O dispositivo deve receber foco por teclado');
         assert(bounds.a.top >= bounds.b.top && bounds.a.bottom <= bounds.b.bottom && bounds.a.left >= bounds.b.left && bounds.a.right <= bounds.b.right, 'O foco por teclado deve permanecer visível após zoom: ' + JSON.stringify(bounds));
+        await client.send('Emulation.setDeviceMetricsOverride', {width: 620, height: 900, deviceScaleFactor: 1, mobile: false});
+        await pause(300);
+        assert.equal(await client.evaluate('document.activeElement.getAttribute("data-focus")'), bounds.focus, 'Redimensionar deve preservar o dispositivo com foco');
+        assert(await client.evaluate(`(() => {const a=document.activeElement.getBoundingClientRect(),b=document.getElementById('map').getBoundingClientRect();return a.top>=b.top&&a.bottom<=b.bottom&&a.left>=b.left&&a.right<=b.right;})()`), 'O dispositivo com foco deve continuar visível após redimensionar');
         await client.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false});
       }
       await pause(150);

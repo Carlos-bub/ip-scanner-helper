@@ -30,12 +30,23 @@ Para executar somente os cenários desejados:
 
 ```powershell
 .venv\Scripts\python.exe -B scripts/run_smoke.py ui menus recognition
+.venv\Scripts\python.exe -B scripts/run_smoke.py environments
+.venv\Scripts\python.exe -B scripts/run_smoke.py bulk_categories
 .venv\Scripts\python.exe -B -m tests.smoke.smoke_history
 ```
 
 Os resultados ficam em `build/functionality/`; essa pasta contém logs e
 capturas de teste, não um executável. `--capture` nos módulos que oferecem
 essa opção atualiza as imagens de demonstração públicas.
+
+O cenário `environments` usa dois bancos descartáveis para verificar arquivar,
+restaurar, cancelar e confirmar a exclusão pelo nome, com backups e isolamento
+entre ambientes. A captura `build/functionality/environments.png` usa dados fictícios.
+
+O cenário `bulk_categories` verifica seleção múltipla, filtros, revisão e
+cancelamento, categorias manuais e restauração automática com apelidos preservados.
+Usa banco temporário, temas claro/escuro e janelas de 960×640 e 1440×900.
+As capturas fictícias ficam em `build/functionality/bulk-category-*.png`.
 
 `dev/validate_loopback.py` é um diagnóstico separado que abre sockets somente
 em `127.0.0.1`. Os benchmarks simulados não medem a precisão da descoberta

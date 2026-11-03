@@ -104,13 +104,21 @@ class NetworkResolver:
         try:
             for version in (1, 0):
                 fields = []
-                for oid in ("1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.1.1.0"):
+                for index, oid in enumerate(("1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.1.1.0")):
                     value = None
                     context.check()
                     try:
                         for returned_oid, tag, raw in query(ip, oid, community, version, context.timeout(timeout), context=context):
                             if returned_oid == oid and tag == 4:
                                 value = raw.decode("utf-8", errors="replace").strip() or None
+                    except TimeoutError:
+                        if version == 0 and index == 1:
+                            # All four requests were attempted. Socket wake-up
+                            # overhead must not turn silence into truncation.
+                            context.check_target()
+                        else:
+                            context.check()
+                        logger.debug("SNMP sem resposta: %s / %s", ip, oid)
                     except (OSError, SnmpError):
                         context.check()
                         logger.debug("SNMP sem resposta válida: %s / %s", ip, oid)
@@ -320,6 +328,9 @@ class NetworkResolver:
             query = build_reverse_ptr_query(ip, transaction_id=0x4D44, unicast_response=False)
             data = NetworkResolver._udp_exchange(ip, 5353, query, timeout, context=context)
             return parse_dns_name_response(data, expected_ip=ip, expected_id=0x4D44)
+        except TimeoutError:
+            context.check_target()
+            logger.debug("mDNS sem resposta: %s", ip)
         except (OSError, ValueError):
             context.check()
             logger.debug("Sonda mDNS sem resposta válida: %s", ip, exc_info=True)
@@ -335,6 +346,9 @@ class NetworkResolver:
             # Zero RR TTL means use this answer now without caching it. Unlike
             # an mDNS goodbye, it does not withdraw an LLMNR name.
             return parse_dns_name_response(data, expected_ip=ip, expected_id=0x4C4C, allow_zero_ttl=True)
+        except TimeoutError:
+            context.check_target()
+            logger.debug("LLMNR sem resposta: %s", ip)
         except (OSError, ValueError):
             context.check()
             logger.debug("Sonda LLMNR sem resposta válida: %s", ip, exc_info=True)
@@ -413,7 +427,10 @@ class NetworkResolver:
             if result.returncode == 0 and match:
                 name = match.group(1).rstrip(".")
                 return name if name != ip else None
-        except (OSError, subprocess.TimeoutExpired):
+        except subprocess.TimeoutExpired:
+            context.check_target()
+            logger.debug("DNS PTR sem resposta: %s", ip)
+        except OSError:
             context.check()
             logger.debug("DNS PTR indisponível: %s", ip, exc_info=True)
         return None

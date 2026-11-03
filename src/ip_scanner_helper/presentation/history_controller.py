@@ -37,6 +37,7 @@ class HistoryController(QObject):
     confirmationRequested = Signal()
     maintenanceRequested = Signal()
     maintenanceCompleted = Signal(str)
+    operationCompleted = Signal(str)
 
     def __init__(self, service, *, load_inventory, can_modify=lambda: True, retention_days=lambda: 0,
                  aging_days=lambda: 15, parent=None):
@@ -79,7 +80,8 @@ class HistoryController(QObject):
     @Property("QVariantMap", notify=stateChanged)
     def state(self):
         state = dict(self._data)
-        blocking = any(item[0] in ("restore", "maintain") for item in self._pending.values())
+        blocking = any(item[0] in ("restore", "maintain", "environment_archive", "environment_preview", "environment_delete")
+                       for item in self._pending.values())
         state["blocking"] = blocking
         state["canMaintain"] = bool(self.service and self._ready and not self._closed and not self._current
                                     and self._can_modify() and not self._deferred and not self._unsaved and not self._pending)
@@ -93,7 +95,7 @@ class HistoryController(QObject):
         self._data["busy"] = any(item[0] != "save_session" for item in self._pending.values())
         self.stateChanged.emit()
 
-    def _request(self, action, *args, callback=None):
+    def _request(self, action, *args, callback=None, error_callback=None):
         if self.service is None or self._closed:
             return False
         try:
@@ -102,7 +104,7 @@ class HistoryController(QObject):
             self._data["status"] = "Histórico ocupado ou indisponível; tente novamente."
             self._publish()
             return False
-        self._pending[token] = (action, callback, args[0] if action == "save_session" else None)
+        self._pending[token] = (action, callback, args[0] if action == "save_session" else None, error_callback)
         self._publish()
         return True
 
@@ -121,6 +123,8 @@ class HistoryController(QObject):
             changed = True
             if error:
                 self._data["status"] = "Falha no histórico: " + str(error)
+                if pending[3] is not None:
+                    pending[3](error)
                 if action in ("maintain", "maintenance_preview"):
                     self._data["maintenanceStatus"] = "Manutenção não concluída. Confira backups de recuperação, espaço livre, outras instâncias e a prévia."
                 if action == "save_session":
@@ -138,6 +142,8 @@ class HistoryController(QObject):
             elif action == "save_session":
                 self._unsaved.pop(pending[2]["id"], None)
                 self._data["status"] = "Coleta salva no histórico."
+            if not error:
+                self.operationCompleted.emit(action)
         if self._deferred:
             identifier, snapshot = next(iter(self._deferred.items()))
             if self._request("save_session", snapshot):

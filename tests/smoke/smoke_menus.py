@@ -74,7 +74,7 @@ def main():
             entry = next(control for control in entries()
                          if control.isVisible() and control.property("text") == menu.property("title")
                          and control.property("foregroundColor") is not None)
-            QTest.mouseMove(window, point(entry))
+            click(entry)
             wait(lambda: menu.property("visible"))
             return menu
 

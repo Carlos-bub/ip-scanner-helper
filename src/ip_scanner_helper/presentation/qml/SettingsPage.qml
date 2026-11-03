@@ -101,10 +101,10 @@ Item {
             Layout.fillWidth: true; spacing: 10
             Text { textFormat: Text.PlainText; text: "Configurações"; font.pixelSize: 22; font.weight: Font.DemiBold; color: Theme.ink }
             Item { Layout.fillWidth: true }
-            AppButton { objectName: "preferencesCancel"; text: dialog.currentTab === 3 ? "Voltar" : "Descartar"; onClicked: { if (dialog.currentTab === 3) dialog.leaveRequested(); else { dialog.requestedTab = dialog.currentTab; dialog.open(); } } }
+            AppButton { objectName: "preferencesCancel"; text: dialog.currentTab === 3 || dialog.currentTab === 7 ? "Voltar" : "Descartar"; onClicked: { if (dialog.currentTab === 3 || dialog.currentTab === 7) dialog.leaveRequested(); else { dialog.requestedTab = dialog.currentTab; dialog.open(); } } }
             AppButton {
                 objectName: "preferencesSave"; text: "Salvar preferências"; variant: "primary"
-                visible: dialog.currentTab !== 3
+                visible: dialog.currentTab !== 3 && dialog.currentTab !== 7
                 onClicked: {
                     dialog.saveDraft();
                 }
@@ -118,13 +118,13 @@ Item {
                 Layout.fillHeight: true; spacing: 4
                 Repeater {
                     model: [{tab:0, label:"Coleta"}, {tab:3, label:"Credenciais"}, {tab:6, label:"Agenda"},
-                            {tab:5, label:"Dados e arquivos"}, {tab:4, label:"Aparência"}]
+                            {tab:7, label:"Ambientes"}, {tab:5, label:"Dados e arquivos"}, {tab:4, label:"Aparência"}]
                     delegate: AppButton {
                         required property var modelData
                         objectName: modelData.tab === 0 ? "settingsCollectionSection" : "preferencesTab" + modelData.tab
                         text: modelData.label; Layout.fillWidth: true
                         variant: dialog.currentTab === modelData.tab || (modelData.tab === 0 && dialog.currentTab < 3) ? "normal" : "quiet"
-                        onClicked: dialog.currentTab = modelData.tab
+                        onClicked: { dialog.currentTab = modelData.tab; if (modelData.tab === 7) scanner.environments.refresh(); }
                     }
                 }
                 Item { Layout.fillHeight: true }
@@ -304,6 +304,7 @@ Item {
                             else dialog.scheduleStartRequested();
                         }
                     }
+                    EnvironmentsPane { }
                 }
             }
         }

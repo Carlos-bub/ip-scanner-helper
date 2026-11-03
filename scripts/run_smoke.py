@@ -14,7 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ("unit", "startup", "ui", "menus", "recognition", "operations", "preferences", "navigation",
-          "vault", "schedule", "topology", "l2", "history", "database")
+          "vault", "schedule", "topology", "l2", "history", "database", "environments", "bulk_categories")
 
 
 def main():

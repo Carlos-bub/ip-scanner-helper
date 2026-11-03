@@ -3,6 +3,7 @@
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from ip_scanner_helper.domain.inventory import collection_state, display_name
 from ip_scanner_helper.domain.preferences import DEFAULT_VISIBLE_COLUMNS
+from ip_scanner_helper.domain.recognition import category_origin
 
 COLUMNS = (
     ("ip", "Endereço IP", 140), ("nome", "Nome / identificação", 240),
@@ -18,6 +19,7 @@ COLUMNS = (
 class InventoryModel(QAbstractTableModel):
     IpRole = int(Qt.ItemDataRole.UserRole) + 1
     KeyRole = IpRole + 1
+    CategoryOriginRole = KeyRole + 1
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -32,7 +34,8 @@ class InventoryModel(QAbstractTableModel):
         return 0 if parent.isValid() else len(self.columns)
 
     def roleNames(self):
-        return {int(Qt.ItemDataRole.DisplayRole): b"display", self.IpRole: b"rowIp", self.KeyRole: b"columnKey"}
+        return {int(Qt.ItemDataRole.DisplayRole): b"display", self.IpRole: b"rowIp", self.KeyRole: b"columnKey",
+                self.CategoryOriginRole: b"categoryOrigin"}
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid() or not 0 <= index.row() < len(self.records) or not 0 <= index.column() < len(self.columns):
@@ -49,6 +52,8 @@ class InventoryModel(QAbstractTableModel):
             return device["ip"]
         if role == self.KeyRole:
             return key
+        if role == self.CategoryOriginRole:
+            return category_origin(device)
         return None
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):

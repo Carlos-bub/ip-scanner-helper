@@ -61,6 +61,30 @@ O rodapé oferece **N incompletas**, com a lista dos IPs e motivos. Esses casos 
 
 As exportações CSV/JSON mantêm os indicadores de incompletude e suas evidências. Uma coleta completa também pode ter campos sem resposta: completude não garante nome, categoria ou acesso a todos os serviços.
 
+### Consulta sem resposta e consulta interrompida
+
+PTR já submetido, mDNS e LLMNR que terminam a espera sem resposta retornam um
+resultado vazio. O dispositivo com presença comprovada permanece confirmado;
+um nome ausente não significa falha de execução da coleta. O próximo mecanismo
+de nome continua sendo consultado enquanto houver tempo. As métricas registram
+essas consultas como `no_result`.
+
+No SNMP, o atraso de retorno do socket após o timeout da quarta e última
+requisição não indica consultas pendentes: retorna o nome/descrição já obtidos,
+ou resultado vazio. Se o prazo acabar antes de tentar as consultas restantes,
+a operação permanece incompleta. A margem de coordenação continua em 50 ms.
+
+Esses casos verificam cancelamento e o limite por IP antes de retornar. Uma
+consulta DNS que nem chegou a ser submetida por falta de capacidade, um lote
+TCP interrompido ou a falta de orçamento para o próximo fallback continuam
+produzindo incompletude. Não há supressão geral de `ProbeTimeout` no scanner.
+
+Sem evidência de presença e após consultas concluídas sem resposta, o scanner
+não cria equipamento nem aviso de coleta interrompida. O resultado é **sem
+resposta observada**; não comprova endereço livre nem equipamento desligado.
+
+Esta distinção foi introduzida na versão 2.4.0.
+
 ## DNS nativo e liberação de recursos
 
 `infrastructure/network/windows_dns.py` utiliza `DnsQueryEx` assíncrono para PTR e `DnsCancelQuery` para solicitar cancelamento. Estruturas, ponteiros, convenção da callback e assinaturas da DLL são explícitos para o Windows x64. Os registros retornados são liberados com `DnsFree`/`DnsFreeRecordList`.

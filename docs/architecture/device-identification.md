@@ -71,6 +71,40 @@ próximas varreduras, selecione o mesmo ambiente antes de iniciar. Histórico
 continua mostrando as observações originais. Falha ao salvar não muda o ambiente
 ativo; trocar seleção/coleta durante o salvamento não associa resultados novos.
 
+## Definir categoria em lote
+
+1. Em Dispositivos, use **Sem categoria** ou os filtros/busca para localizar os
+   equipamentos conhecidos. Em painéis estreitos, o mesmo filtro continua no
+   menu **Identificação → Categoria não identificada**.
+2. Clique em **Selecionar** e marque as caixas dos IPs, ou use **Selecionar
+   visíveis**. A ação também está em **Ferramentas da lista → Selecionar para
+   definir categoria…**. Somente equipamentos observados podem entrar no lote;
+   cadastros de favoritos sem resposta não podem ser selecionados.
+3. Clique em **Definir categoria…**. Revise os nomes, os IPs e o ambiente, escolha
+   a categoria e aplique. Se a coleta não tinha ambiente confirmado, o formulário
+   permite associar explicitamente esses resultados sem uma nova varredura.
+4. A tabela indica **Manual** junto à categoria. Nos detalhes, **Evidências →
+   Origem da categoria** distingue Manual/Automática e preserva a categoria
+   automática para consulta. Tabela, topologia e exportações usam o cadastro
+   aplicável; as observações originais e os históricos não são reescritos.
+
+Alterar filtros retira da seleção os itens que ficam ocultos. Trocar ambiente,
+coleta ou abrir histórico encerra a seleção e invalida revisões anteriores. A
+gravação aguarda o fim da coleta e bloqueia nova coleta, troca de ambiente e
+manutenção enquanto está em andamento. O lote é salvo em uma transação: falha
+de validação, mudança concorrente do cadastro ou erro de gravação não aplica
+somente parte dos selecionados.
+
+O lote altera apenas a categoria e a associação atual; apelidos existentes
+permanecem. Se o MAC previamente cadastrado não corresponder ao MAC atual de
+ARP, revise o equipamento individualmente. Associações sem MAC atual são por IP
+e aparecem no aviso de revisão. **Automática** remove somente a categoria
+manual dos selecionados, preservando seus apelidos; o botão individual
+**Restaurar automático** continua removendo nome e categoria daquele cadastro.
+
+Este recurso não cria regras de hostname nem aprende padrões de uma empresa.
+Todos os equipamentos incluídos são escolhidos explicitamente pelo usuário.
+
 ## Conferir o resultado de uma coleta
 
 O botão **Resumo** no rodapé mostra endereços processados, equipamentos que

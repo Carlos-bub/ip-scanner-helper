@@ -30,6 +30,8 @@ from ip_scanner_helper.domain.inventory import (
 )
 from ip_scanner_helper.domain.classification import estimate_os_from_ttl
 from ip_scanner_helper.domain.scan_summary import collection_summary
+from ip_scanner_helper.domain.recognition import category_origin
+from ip_scanner_helper.domain.inventory_export import spreadsheet_rows
 from ip_scanner_helper.domain.wol import prepare_wake_target
 from ip_scanner_helper.domain.topology import build_topology_graph
 from ip_scanner_helper.application.scan_service import ScanService
@@ -46,6 +48,8 @@ from ip_scanner_helper.application.timing import DEFAULT_TIMEOUTS, ScanTimeouts,
 from ip_scanner_helper.domain.targets import parse_targets
 from ip_scanner_helper.presentation.qt_model import COLUMNS, InventoryModel
 from ip_scanner_helper.presentation.history_controller import HistoryController, session_status
+from ip_scanner_helper.presentation.environment_controller import EnvironmentController
+from ip_scanner_helper.presentation.bulk_category_controller import BulkCategoryController
 from ip_scanner_helper.presentation.schedule_controller import ScheduleController
 from ip_scanner_helper.presentation.operations_controller import OperationsController
 from ip_scanner_helper.presentation.recognition_controller import RecognitionController
@@ -76,6 +80,7 @@ class ScannerController(QObject):
         self._interface_hint = (self._preferences.interface_id, self._preferences.interface_name)
         self._inventory_context = None
         self._inventory_gateway = None
+        self._inventory_targets = ()
         self.table = InventoryModel(self)
         self.table.widths.update(dict(self._preferences.column_widths))
         self.table.set_columns(self._preferences.visible_columns)
@@ -119,18 +124,25 @@ class ScannerController(QObject):
             "credentialLabels": ["Entrada manual"], "credentialIndex": 0, "vaultReady": False,
             "vaultEnabled": self._vault is not None, "vaultError": "", "vaultStatus": "",
             "limitedCount": 0, "limitedTargetsText": "",
+            "canExportCsv": False,
         }
         self._operations = OperationsController(self, None if demo else operations_repository, windows_administration)
         self._recognition = RecognitionController(self, None if demo else operations_repository)
         self._history = HistoryController(None if demo else history_service, load_inventory=self._load_history,
                                           can_modify=lambda: not self._closed and not self._data["scanning"] and not self._data["switchBusy"]
-                                          and not self._data["l2Busy"] and not self._data["interfacesBusy"] and not bool(getattr(self.service, "running", False)),
+                                          and not self._data["l2Busy"] and not self._data["interfacesBusy"] and not bool(getattr(self.service, "running", False))
+                                          and not getattr(getattr(self, "_bulk_categories", None), "busy", False),
                                           retention_days=lambda: self._preferences.history_retention_days,
                                           aging_days=lambda: self._preferences.observation_aging_days, parent=self)
         self._history.notice.connect(self.notice.emit)
         self._scheduler = ScheduleController(self)
         self._history.maintenanceRequested.connect(lambda: self._scheduler.pause("Manutenção do banco solicitada. Ative a agenda novamente quando desejar."))
         self._history.maintenanceCompleted.connect(self._maintenance_completed)
+        self._environments = EnvironmentController(self)
+        self._bulk_categories = BulkCategoryController(self, None if demo else operations_repository)
+        self.stateChanged.connect(self._bulk_categories._publish)
+        self._recognition.stateChanged.connect(self._bulk_categories._publish)
+        self._history.stateChanged.connect(self._bulk_categories._publish)
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(600)
@@ -145,6 +157,7 @@ class ScannerController(QObject):
             self.devices = json.loads((RESOURCE_ROOT / "demo_inventory.json").read_text(encoding="utf-8"))
             self._gateway = "192.0.2.1"
             self._inventory_gateway = self._gateway
+            self._inventory_targets = tuple(parse_targets(self._data["target"]))
             self._data.update(status="Demonstração · dados de exemplo", interfaceLabels=["Rede de demonstração"], interfaceIndex=0)
             self._refresh()
         elif auto_discover:
@@ -157,6 +170,14 @@ class ScannerController(QObject):
     @Property(QObject, constant=True)
     def history(self):
         return self._history
+
+    @Property(QObject, constant=True)
+    def bulkCategories(self):
+        return self._bulk_categories
+
+    @Property(QObject, constant=True)
+    def environments(self):
+        return self._environments
 
     @Property(QObject, constant=True)
     def scheduler(self):
@@ -182,6 +203,7 @@ class ScannerController(QObject):
         self._selected_ip = ""
         self.devices = deepcopy(snapshot["devices"])
         self._inventory_context = deepcopy(snapshot["network_context"])
+        self._inventory_targets = tuple(snapshot["targets"])
         self._inventory_gateway = self._inventory_context.get("interface", {}).get("gateway")
         self.errors.clear()
         self._limited = [deepcopy(item) for item in snapshot["incomplete_targets"] if item.get("outcome") != "error"]
@@ -213,6 +235,7 @@ class ScannerController(QObject):
             self.errors.clear()
             self._limited.clear()
             self._inventory_context = self._inventory_gateway = self._session = self._started = None
+            self._inventory_targets = ()
             self._selected_ip = ""
             self._data.update(status="Histórico zerado · pronto para nova coleta", viewMode="inventory", detailsOpen=False,
                               completed=0, total=0, progress=0, elapsed="00:00", errorCount=0, limitedCount=0,
@@ -234,8 +257,10 @@ class ScannerController(QObject):
         if not any(d["ip"] == self._selected_ip for d in records):
             self._selected_ip = ""
             self._data["detailsOpen"] = False
-        self._data.update(visibleCount=len(records), deviceCount=len(self.devices), metrics=inventory_metrics(inventory))
+        self._data.update(visibleCount=len(records), deviceCount=len(self.devices), metrics=inventory_metrics(inventory),
+                          canExportCsv=bool(self._inventory_targets or self.devices))
         self._selection()
+        self._bulk_categories.sync()
         self._publish()
 
     def _selection(self):
@@ -243,6 +268,7 @@ class ScannerController(QObject):
         if device:
             label, note = identity_source(device)
             device.update(identitySource=label, identityNote=note, displayName=display_name(device), collectionState=collection_state(device))
+            device["category_origin"] = category_origin(device)
             if not device.get("so_estimado"):
                 device["so_estimado"] = estimate_os_from_ttl(device.get("ttl"))
             device["evidenciasTexto"] = "\n".join(map(str, device.get("evidencias", [])))
@@ -258,6 +284,8 @@ class ScannerController(QObject):
 
     @Slot(str)
     def setEnvironmentName(self, value):
+        if self._bulk_categories.busy:
+            return
         if not self._data["scanning"] and value != self._data["environmentName"]:
             self._data["environmentName"] = value
             self._scheduler.configuration_changed()
@@ -581,6 +609,10 @@ class ScannerController(QObject):
             self.notice.emit("Não foi possível iniciar", str(exc))
 
     def _prepare_scan(self, community, workers, target_timeout, *, targets_override=None):
+        if self._bulk_categories.busy:
+            raise ValueError("Aguarde a gravação das identificações antes de iniciar outra coleta.")
+        if self._environments.is_archived(self._data["environmentName"].strip()):
+            raise ValueError("Ambiente arquivado. Restaure-o em Configurações → Ambientes antes de coletar.")
         targets = parse_targets(self._data["target"]) if targets_override is None else list(targets_override)
         index = self._data["interfaceIndex"]
         interface = self._interfaces[index] if 0 <= index < len(self._interfaces) else None
@@ -594,6 +626,8 @@ class ScannerController(QObject):
         return targets, options
 
     def _launch_scan(self, targets, options, *, trigger="manual"):
+        if self._bulk_categories.busy:
+            raise RuntimeError("Aguarde a gravação das categorias antes de iniciar outra coleta.")
         self._recognition.discard()
         self._session = self.service.start(targets, options)
         self._operations.invalidate()
@@ -601,6 +635,7 @@ class ScannerController(QObject):
             self._operations._favorite_scan.clear()
         context = options.network_context
         self._inventory_context = context.snapshot(self._session, targets)
+        self._inventory_targets = tuple(targets)
         self._inventory_gateway = context.gateway
         self._history.scan_started(self._session, self._inventory_context, options, targets)
         self.devices.clear()
@@ -868,7 +903,7 @@ class ScannerController(QObject):
     def export_to(self, path, kind):
         records = self._recognition.records(self.devices)
         if kind == "csv":
-            self.desktop.export_csv(path, records)
+            self.desktop.export_csv(path, spreadsheet_rows(records, self._inventory_targets))
         elif kind == "json":
             self.desktop.export_json(path, records)
         elif kind == "html":
@@ -880,7 +915,7 @@ class ScannerController(QObject):
 
     @Slot(str)
     def export(self, kind):
-        if not self.devices:
+        if self._data["scanning"] or (not self.devices and (kind != "csv" or not self._inventory_targets)):
             return
         formats = {"csv": ("inventario_rede.csv", "CSV (*.csv)"), "json": ("inventario_rede.json", "JSON (*.json)"),
                    "drawio": ("topologia_rede.drawio", "Draw.io / Diagrams.net (*.drawio *.xml)"),

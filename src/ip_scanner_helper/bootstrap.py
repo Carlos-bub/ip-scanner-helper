@@ -17,10 +17,13 @@ from ip_scanner_helper.infrastructure.windows_dpapi import WindowsDPAPI
 from ip_scanner_helper.application.history_service import HistoryService
 from ip_scanner_helper.infrastructure.history_store import SqliteHistoryStore
 from ip_scanner_helper.infrastructure.operations_store import OperationsStore
+from ip_scanner_helper.infrastructure.environment_store import SqliteEnvironmentStore
 
 
 def create_history_service():
-    return HistoryService(SqliteHistoryStore(default_settings_path().with_name("inventory.db")), queue_size=8)
+    history = SqliteHistoryStore(default_settings_path().with_name("inventory.db"))
+    environments = SqliteEnvironmentStore(history, create_operations_repository())
+    return HistoryService(history, queue_size=8, environments=environments)
 
 
 def create_operations_repository():

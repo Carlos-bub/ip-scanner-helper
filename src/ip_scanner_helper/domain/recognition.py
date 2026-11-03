@@ -1,6 +1,7 @@
 """Explicit inventory labels, separate from automatically collected evidence."""
 
 import re
+from ipaddress import IPv4Address
 
 from ip_scanner_helper.domain.operations import remote_address
 
@@ -25,6 +26,31 @@ def device_label(ip, name, category, mac=""):
     if mac and not normalized_mac(mac):
         raise ValueError("Endereço MAC inválido.")
     return dict(ip=ip, name=name.strip(), category=category, mac=normalized_mac(mac))
+
+
+def category_origin(device):
+    return "Manual" if device.get("confianca") == "Manual" else "Automática"
+
+
+def category_batch(devices, labels):
+    """Capture current identities and expected registrations for an atomic update."""
+    if not 1 <= len(devices) <= 4096:
+        raise ValueError("Selecione entre 1 e 4096 equipamentos observados.")
+    saved = {row["ip"]: row for row in labels}
+    updates = []
+    seen = set()
+    for device in sorted(devices, key=lambda value: IPv4Address(value["ip"])):
+        ip = remote_address(device["ip"])
+        if ip in seen:
+            raise ValueError("Há equipamentos repetidos na seleção.")
+        seen.add(ip)
+        mac = normalized_mac(device.get("mac")) if device.get("origem_mac") == "ARP atual" else ""
+        previous = saved.get(ip)
+        if previous and previous["mac"] and previous["mac"] != mac:
+            raise ValueError(f"O MAC de {ip} mudou ou não foi reconfirmado. Revise sua identificação individual antes de usar o lote.")
+        expected = {key: previous[key] for key in ("name", "category", "mac", "updated_at")} if previous else None
+        updates.append(dict(ip=ip, mac=mac, expected=expected))
+    return updates
 
 
 def apply_labels(devices, labels):

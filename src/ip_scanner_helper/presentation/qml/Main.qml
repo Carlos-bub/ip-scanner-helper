@@ -62,6 +62,7 @@ ApplicationWindow {
     property real savedScroll: 0
     property var state: scanner.state
     property var ops: scanner.operations.state
+    property var bulk: scanner.bulkCategories.state
     function syncSettings() { Theme.mode = scanner.state.theme; scanToolbar.syncSettings(); }
     Component.onCompleted: syncSettings()
     Connections { target: scanner; function onSettingsChanged() { root.syncSettings(); } function onColumnsChanged() { table.clearColumnWidths(); table.forceLayout(); } }
@@ -97,11 +98,11 @@ ApplicationWindow {
     }
     AppMenu {
         id: exportMenu
-        AppMenuItem { text: "Inventário em CSV"; onTriggered: scanner.export("csv") }
-        AppMenuItem { text: "Inventário em JSON"; onTriggered: scanner.export("json") }
+        AppMenuItem { objectName: "exportCsv"; text: "Planilha CSV · todos os IPs"; enabled: root.state.canExportCsv; onTriggered: scanner.export("csv") }
+        AppMenuItem { text: "Inventário em JSON"; enabled: root.state.deviceCount > 0; onTriggered: scanner.export("json") }
         AppMenuSeparator {}
-        AppMenuItem { objectName: "exportDrawio"; text: "Diagrama Draw.io (.drawio / .xml)"; onTriggered: scanner.export("drawio") }
-        AppMenuItem { objectName: "exportDot"; text: "Diagrama Graphviz (.dot)"; onTriggered: scanner.export("dot") }
+        AppMenuItem { objectName: "exportDrawio"; text: "Diagrama Draw.io (.drawio / .xml)"; enabled: root.state.deviceCount > 0; onTriggered: scanner.export("drawio") }
+        AppMenuItem { objectName: "exportDot"; text: "Diagrama Graphviz (.dot)"; enabled: root.state.deviceCount > 0; onTriggered: scanner.export("dot") }
     }
 
     ColumnLayout {
@@ -135,18 +136,29 @@ ApplicationWindow {
                         AppField { id: searchField; objectName: "searchField"; Layout.fillWidth: true; Layout.minimumWidth: 140; placeholderText: "Buscar IP, nome, usuário ou serviço"; onTextChanged: scanner.search(text) }
                         AppButton { id: columnsButton; objectName: "columnsButton"; text: "Colunas"; iconName: "columns"; iconOnly: true; variant: "quiet"; onClicked: columnsPopup.visible ? columnsPopup.close() : columnsPopup.open() }
                         AppButton { objectName: "detailsButton"; text: root.state.detailsOpen ? "Fechar detalhes" : "Detalhes"; iconName: "panel"; iconOnly: inventoryPanel.width < 1000; enabled: root.state.selectedIp.length > 0; variant: "quiet"; onClicked: root.state.detailsOpen ? scanner.closeDetails() : scanner.openDetails() }
-                        AppButton { id: exportButton; objectName: "exportButton"; text: "Exportar"; iconName: "export"; iconOnly: inventoryPanel.width < 1000; variant: "quiet"; enabled: root.state.deviceCount > 0 && !root.state.scanning; onClicked: exportMenu.popup() }
+                        AppButton { id: exportButton; objectName: "exportButton"; text: "Exportar"; iconName: "export"; iconOnly: inventoryPanel.width < 1000; variant: "quiet"; enabled: root.state.canExportCsv && !root.state.scanning; onClicked: exportMenu.popup() }
                     }
                     RowLayout {
                         Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 10; spacing: 6
                         AppButton { objectName: "allDevicesFilter"; text: "Todos"; variant: root.ops.onlyFavorites ? "quiet" : "normal"; implicitHeight: 32; onClicked: scanner.operations.showFavorites(false) }
                         AppButton { objectName: "favoritesFilter"; text: "Favoritos · " + root.ops.favoriteCount; variant: root.ops.onlyFavorites ? "normal" : "quiet"; implicitHeight: 32; onClicked: { if (!root.state.environmentName.length) scanToolbar.focusEnvironment(); scanner.operations.showFavorites(true); } }
-                        AppCombo { id: categoryBox; objectName: "categoryCombo"; Layout.preferredWidth: inventoryPanel.width < 750 ? 152 : 190; implicitHeight: 32; model: root.state.categories; onActivated: scanner.category(currentText) }
-                        AppButton { id: qualityButton; objectName: "identificationFilterButton"; text: root.qualityFilter === "Todos" ? "Identificação" : root.qualityFilter; iconName: "filter"; iconOnly: inventoryPanel.width < 850; implicitHeight: 32; variant: root.qualityFilter === "Todos" ? "quiet" : "normal"; onClicked: qualityMenu.visible ? qualityMenu.close() : qualityMenu.open() }
+                        AppButton { objectName: "unknownCategoryFilter"; text: "Sem categoria"; visible: inventoryPanel.width >= 750; implicitHeight: 32; variant: root.qualityFilter === "Categoria não identificada" ? "normal" : "quiet"; onClicked: { let active = root.qualityFilter === "Categoria não identificada"; root.clearFilters(); if (!active) { root.qualityFilter = "Categoria não identificada"; scanner.quality(root.qualityFilter); } } }
+                        AppCombo { id: categoryBox; objectName: "categoryCombo"; Layout.preferredWidth: inventoryPanel.width < 1000 ? 152 : 190; implicitHeight: 32; model: root.state.categories; onActivated: scanner.category(currentText) }
+                        AppButton { id: qualityButton; objectName: "identificationFilterButton"; text: root.qualityFilter === "Todos" ? "Identificação" : root.qualityFilter; iconName: "filter"; iconOnly: inventoryPanel.width < 1050; implicitHeight: 32; variant: root.qualityFilter === "Todos" ? "quiet" : "normal"; onClicked: qualityMenu.visible ? qualityMenu.close() : qualityMenu.open() }
                         AppButton { text: "Limpar busca e filtros"; iconName: "close"; iconOnly: true; implicitWidth: 30; implicitHeight: 32; leftPadding: 6; rightPadding: 6; variant: "quiet"; visible: searchField.text.length > 0 || categoryBox.currentIndex > 0 || root.qualityFilter !== "Todos"; onClicked: root.clearFilters() }
                         Item { Layout.fillWidth: true }
+                        AppButton { objectName: "bulkSelectionButton"; text: root.bulk.active ? "Concluir seleção" : "Selecionar"; visible: inventoryPanel.width >= 750; implicitHeight: 32; enabled: root.bulk.available; onClicked: scanner.bulkCategories.setActive(!root.bulk.active) }
                         AppButton { objectName: "inventoryToolsButton"; text: "Ferramentas da lista"; iconName: "more"; iconOnly: true; implicitHeight: 32; variant: "quiet"; onClicked: inventoryTools.popup() }
                     }
+                    RowLayout {
+                        visible: root.bulk.active; Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 10; spacing: 8
+                        Text { text: root.bulk.count + (root.bulk.count === 1 ? " selecionado" : " selecionados"); color: Theme.ink; font.pixelSize: 12 }
+                        AppButton { objectName: "bulkSelectVisible"; text: root.bulk.allVisible ? "Desmarcar visíveis" : "Selecionar visíveis"; implicitHeight: 32; enabled: root.bulk.available; onClicked: scanner.bulkCategories.selectVisible() }
+                        AppButton { objectName: "bulkClearSelection"; text: "Limpar seleção"; variant: "quiet"; implicitHeight: 32; enabled: root.bulk.count > 0 && !root.bulk.busy; onClicked: scanner.bulkCategories.clear() }
+                        Item { Layout.fillWidth: true }
+                        AppButton { objectName: "bulkOpenEditor"; text: "Definir categoria…"; variant: "primary"; implicitHeight: 32; enabled: root.bulk.available && root.bulk.count > 0; onClicked: scanner.bulkCategories.openEditor() }
+                    }
+                    Text { visible: root.bulk.status.length > 0 && !root.bulk.active; text: root.bulk.status; textFormat: Text.PlainText; color: Theme.muted; font.pixelSize: 12; Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 8; Layout.fillWidth: true; wrapMode: Text.Wrap }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
                     HorizontalHeaderView {
                         id: header
@@ -184,17 +196,21 @@ ApplicationWindow {
                         model: inventoryModel
                         rowSpacing: 0; columnSpacing: 0
                         reuseItems: true
+                        property bool selectionActive: root.bulk.active
+                        onSelectionActiveChanged: forceLayout()
                         activeFocusOnTab: true
                         boundsBehavior: Flickable.StopAtBounds
                         columnWidthProvider: function(column) {
                             let explicit = explicitColumnWidth(column);
-                            if (explicit >= 0) return explicit;
+                            if (explicit >= 0) return column === 0 && root.bulk.active ? Math.max(184, explicit) : explicit;
                             let natural = scanner.columnWidth(column);
+                            if (column === 0 && root.bulk.active) natural = Math.max(184, natural);
                             if (column === columns - 1) {
                                 let used = 0;
                                 for (let i = 0; i < column; i++) {
                                     let w = explicitColumnWidth(i);
-                                    used += w >= 0 ? w : scanner.columnWidth(i);
+                                    let base = w >= 0 ? w : scanner.columnWidth(i);
+                                    used += i === 0 && root.bulk.active ? Math.max(184, base) : base;
                                 }
                                 return Math.max(natural, width - used);
                             }
@@ -216,20 +232,23 @@ ApplicationWindow {
                             required property string display
                             required property string rowIp
                             required property string columnKey
+                            required property string categoryOrigin
                             implicitWidth: scanner.columnWidth(column); implicitHeight: 42
-                            color: root.state.selectedIp === rowIp ? Theme.selection : root.hoveredIp === rowIp ? Theme.subtle : row % 2 ? Theme.subtle : Theme.surface
+                            color: root.state.selectedIp === rowIp || root.bulk.selectedIps.indexOf(rowIp) >= 0 ? Theme.selection : root.hoveredIp === rowIp ? Theme.subtle : row % 2 ? Theme.subtle : Theme.surface
                             Rectangle { height: 1; width: parent.width; anchors.bottom: parent.bottom; color: Theme.hover }
                             Rectangle { visible: column === 0 && root.state.selectedIp === rowIp; anchors.left: parent.left; height: parent.height; width: 3; color: Theme.accent }
-                            Text { anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 14; text: cell.display; textFormat: Text.PlainText; color: cell.columnKey === "status" ? (cell.display === "Resposta confirmada" ? Theme.accent : cell.display === "Coleta incompleta" ? Theme.warning : Theme.muted) : cell.columnKey === "origem" || cell.display === "Nome não obtido" || cell.display === "Identificando…" ? Theme.muted : Theme.ink; font.family: cell.columnKey === "ip" || cell.columnKey === "mac" ? "Consolas" : Theme.font; font.pixelSize: 13; font.weight: cell.columnKey === "ip" ? Font.Medium : Font.Normal; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                            Text { anchors.fill: parent; anchors.leftMargin: cell.columnKey === "ip" && root.bulk.active ? 42 : 16; anchors.rightMargin: manualBadge.visible ? 62 : 14; text: cell.display; textFormat: Text.PlainText; color: cell.columnKey === "status" ? (cell.display === "Resposta confirmada" ? Theme.accent : cell.display === "Coleta incompleta" ? Theme.warning : Theme.muted) : cell.columnKey === "origem" || cell.display === "Nome não obtido" || cell.display === "Identificando…" ? Theme.muted : Theme.ink; font.family: cell.columnKey === "ip" || cell.columnKey === "mac" ? "Consolas" : Theme.font; font.pixelSize: 13; font.weight: cell.columnKey === "ip" ? Font.Medium : Font.Normal; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                            Text { id: manualBadge; objectName: cell.columnKey === "tipo" ? "categoryBadge:" + cell.rowIp : ""; visible: cell.columnKey === "tipo" && cell.categoryOrigin === "Manual"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: "Manual"; color: Theme.accent; font.pixelSize: 10 }
                             HoverHandler { id: cellHover; onHoveredChanged: root.hoveredIp = hovered ? cell.rowIp : "" }
                             ToolTip.visible: cellHover.hovered && cell.display.length > 24
-                            ToolTip.text: cell.display
+                            ToolTip.text: cell.columnKey === "tipo" ? cell.display + " · " + cell.categoryOrigin : cell.display
                             ToolTip.delay: 800
                             TapHandler {
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                onTapped: function(point, button) { scanner.selectRow(cell.row); table.forceActiveFocus(); if (button === Qt.RightButton) rowMenu.popup(); }
-                                onDoubleTapped: { scanner.selectRow(cell.row); scanner.openDetails(); }
+                                onTapped: function(point, button) { if (button === Qt.LeftButton && root.bulk.active && cell.columnKey === "ip" && point.position.x < 40) return; scanner.selectRow(cell.row); table.forceActiveFocus(); if (button === Qt.RightButton) rowMenu.popup(); else if (root.bulk.active) scanner.bulkCategories.toggle(cell.rowIp); }
+                                onDoubleTapped: { if (!root.bulk.active) { scanner.selectRow(cell.row); scanner.openDetails(); } }
                             }
+                            SelectionCheckBox { objectName: cell.columnKey === "ip" ? "bulkCheck:" + cell.rowIp : ""; visible: cell.columnKey === "ip" && root.bulk.active; anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; checked: root.bulk.selectedIps.indexOf(cell.rowIp) >= 0; enabled: root.bulk.available && root.bulk.eligibleIps.indexOf(cell.rowIp) >= 0; onClicked: scanner.bulkCategories.toggle(cell.rowIp); Accessible.name: "Selecionar " + cell.rowIp }
                         }
                         Text { textFormat: Text.PlainText;
                             parent: table
@@ -385,6 +404,7 @@ ApplicationWindow {
             }
         }
     }
+    BulkCategoryDialog { }
     AppMenu {
         id: qualityMenu
         objectName: "qualityMenu"
@@ -399,6 +419,7 @@ ApplicationWindow {
     }
     AppMenu {
         id: inventoryTools
+        AppMenuItem { objectName: "bulkSelectionMenu"; text: "Selecionar para definir categoria…"; enabled: root.bulk.available; onTriggered: scanner.bulkCategories.setActive(true) }
         AppMenuItem { objectName: "queryInventoryUsers"; text: "Consultar usuários dos resultados filtrados"; enabled: !root.state.demo && !root.state.scanning && !root.ops.windowsBusy; onTriggered: scanner.operations.queryInventoryUsers() }
         AppMenuItem { text: "Interromper consulta de usuários"; visible: root.ops.windowsBusy && !root.ops.powerInFlight; height: visible ? implicitHeight : 0; onTriggered: scanner.operations.cancelWindows() }
         AppMenuSeparator {}
@@ -443,7 +464,7 @@ ApplicationWindow {
         }
         AppMenu {
             title: "Salvar inventário"
-            AppMenuItem { text: "CSV"; enabled: !root.state.scanning; onTriggered: scanner.export("csv") }
+            AppMenuItem { text: "CSV · todos os IPs"; enabled: root.state.canExportCsv && !root.state.scanning; onTriggered: scanner.export("csv") }
             AppMenuItem { text: "JSON"; enabled: !root.state.scanning; onTriggered: scanner.export("json") }
             AppMenuItem { text: "Draw.io"; enabled: !root.state.scanning; onTriggered: scanner.export("drawio") }
             AppMenuItem { text: "Graphviz"; enabled: !root.state.scanning; onTriggered: scanner.export("dot") }

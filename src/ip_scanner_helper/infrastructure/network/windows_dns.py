@@ -183,10 +183,16 @@ def query_ptr(ip, timeout=DEFAULT_TIMEOUTS.dns_ptr, *, context=None, cache_only=
     try:
         while not state.done.is_set():
             state.done.wait(context.timeout(.025))
-        context.check()
-    except (ProbeTimeout, ScanCancelled):
+        context.check_target()
+    except ScanCancelled:
         state.request_cancel()
         raise
+    except ProbeTimeout:
+        state.request_cancel()
+        # The query was submitted. An expired reply wait is an empty result;
+        # admission timeouts above and the address budget remain incomplete.
+        context.check_target()
+        return None
     if state.error:
         raise state.error
     return state.name
