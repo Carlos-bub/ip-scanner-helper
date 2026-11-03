@@ -74,7 +74,9 @@ def main():
             entry = next(control for control in entries()
                          if control.isVisible() and control.property("text") == menu.property("title")
                          and control.property("foregroundColor") is not None)
-            click(entry)
+            # Keep keyboard navigation independent of pointer hover timers.
+            entry.forceActiveFocus()
+            QTest.keyClick(window, Qt.Key_Right)
             wait(lambda: menu.property("visible"))
             return menu
 

@@ -29,31 +29,5 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Public documentation links
         run: python scripts/dev/check_docs.py
-      - name: Desktop smoke test (mocked network)
-        run: python -m tests.smoke.smoke_ui
-      - name: Context menus and contrast (mocked network)
-        run: python -m tests.smoke.smoke_menus
-      - name: Favorites and Windows tools (temporary SQLite, simulated remote APIs)
-        run: python -m tests.smoke.smoke_operations
-      - name: Manual identification and topology (temporary SQLite, synthetic devices)
-        run: python -m tests.smoke.smoke_recognition
-      - name: Preferences smoke test (temporary settings)
-        run: python -m tests.smoke.smoke_preferences
-      - name: Navigation and appearance smoke test (temporary settings)
-        run: python -m tests.smoke.smoke_navigation
-      - name: Credential vault smoke test (synthetic DPAPI data)
-        run: python -m tests.smoke.smoke_vault
-      - name: Local schedule smoke test (simulated clock and network)
-        run: python -m tests.smoke.smoke_schedule
-      - name: Offline topology smoke test (local headless browser)
-        run: python -m tests.smoke.smoke_topology
-      - name: L2 dialog smoke test (simulated SNMP data)
-        run: python -m tests.smoke.smoke_l2
-      - name: History smoke test (temporary SQLite data)
-        run: python -m tests.smoke.smoke_history
-      - name: Database maintenance smoke test (temporary SQLite data)
-        run: python -m tests.smoke.smoke_database
-      - name: Environment lifecycle smoke test (temporary SQLite data)
-        run: python -m tests.smoke.smoke_environments
-      - name: Bulk categories smoke test (temporary SQLite, synthetic devices)
-        run: python -m tests.smoke.smoke_bulk_categories
+      - name: Functional checks (synthetic data, no LAN I/O)
+        run: python -B scripts/run_smoke.py startup ui menus recognition operations preferences navigation vault schedule topology l2 history database environments bulk_categories

@@ -80,6 +80,9 @@ foram alterados e a tag/artefatos 2.4.0 permanecem preservados.
 
 O workflow executa a matriz Python 3.11/3.14 sem cancelar um job quando o outro
 falha. Pushes de tags deixam de duplicar a execução já iniciada pela branch.
+Os cenários gráficos usam o runner compartilhado, que completa a sequência
+e registra cada falha. Navegação usa a largura efetiva da janela; submenus
+também são exercitados por teclado, sem depender de temporizadores de hover.
 
 ## Conferência na rede de uso
 

@@ -168,7 +168,7 @@ def main(capture=False):
                 for nav, page_index in (("navAddresses", 2), ("openHistory", 3), ("preferencesButton", 4), ("navTopology", 1), ("navInventory", 0)):
                     click(nav)
                     assert window.property("currentPage") == page_index
-                assert item("inventoryTable").width() > width - 60
+                assert item("inventoryTable").width() > window.width() - 60
             click("navTopology")
             save_image("desktop-topology-native.png")
             click("navInventory")
