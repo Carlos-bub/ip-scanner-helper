@@ -89,8 +89,20 @@ class Cdp {
 }
 try {
   const activePort = path.join(directory, 'DevToolsActivePort');
-  await until(() => existsSync(activePort), 'iniciar navegador');
-  const port = readFileSync(activePort, 'utf8').split('\n')[0];
+  let port;
+  // On Windows the file may exist while Chromium still holds its write lock.
+  // Wait for readable, complete contents within the existing startup deadline.
+  await until(() => {
+    try {
+      const value = readFileSync(activePort, 'utf8').split(/\r?\n/)[0].trim();
+      if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535) return false;
+      port = Number(value);
+      return true;
+    } catch (error) {
+      if (['ENOENT', 'EBUSY', 'EACCES', 'EPERM'].includes(error.code)) return false;
+      throw error;
+    }
+  }, 'ler porta do navegador');
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   client = new Cdp(targets.find(target => target.type === 'page').webSocketDebuggerUrl);
   await client.send('Page.enable'); await client.send('Runtime.enable'); await client.send('Network.enable');

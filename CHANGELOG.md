@@ -6,6 +6,7 @@
 - Tabela com melhor distribuição das colunas, busca com ícone e estados acompanhados de texto, ponto e fundo; larguras ajustadas pelo usuário preservadas.
 - Controles, títulos e superfícies consistentes nos temas claro e escuro, com cabeçalho mais compacto em janelas baixas.
 - Galeria atualizada com capturas reais da interface e equipamentos fictícios.
+- Validação no Windows aguarda a leitura da porta de depuração do navegador e revela controles L2 dentro da rolagem antes dos cliques.
 
 ## 2.4.0 — 2026-11-03
 

@@ -20,6 +20,7 @@ from ip_scanner_helper.bootstrap import create_desktop_services
 from ip_scanner_helper.domain.l2 import identity
 from ip_scanner_helper.presentation.qt_app import create_window
 from ip_scanner_helper.presentation.qt_controller import ScannerController
+from tests.smoke.ui_input import reveal
 
 
 def sample_result():
@@ -132,6 +133,9 @@ def main(capture=False):
     def click(target):
         target = item(target) if isinstance(target, str) else target
         assert target.isVisible() and target.isEnabled(), target.objectName()
+        # A visible control may still be clipped by the inspector's ScrollView.
+        reveal(target)
+        contained(target)
         point = target.mapToScene(QPointF(target.width() / 2, target.height() / 2)).toPoint()
         QTest.mouseClick(window, Qt.LeftButton, pos=point)
         QTest.qWait(100)

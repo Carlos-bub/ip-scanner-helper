@@ -52,6 +52,16 @@ conferência final também verifica CRC e caminhos dos ZIPs.
 Logs e resultados locais ficam em `build/functionality/`; o manifesto fica em
 `build/windows/2.5.0/validated-build.json`. Esses artefatos permanecem fora do Git.
 
+## Acompanhamento do CI
+
+A primeira conferência no GitHub Actions expôs duas diferenças do runner:
+o arquivo `DevToolsActivePort` do Edge podia existir ainda bloqueado para
+leitura, e o botão L2 podia estar fora da área visível da rolagem do inspetor.
+O teste do navegador aguarda conteúdo legível e uma porta válida dentro do
+prazo de inicialização; erros de arquivo inesperados continuam interrompendo
+a validação. O cenário L2 revela o controle e confere seus limites antes
+de enviar o clique real. Esses ajustes alteram apenas os testes.
+
 ## Distribuição
 
 O executável fica em
