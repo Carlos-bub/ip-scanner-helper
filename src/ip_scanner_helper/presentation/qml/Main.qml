@@ -22,6 +22,7 @@ ApplicationWindow {
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.accentInk
     property int currentPage: 0
+    readonly property bool compact: height < 720
     property int pendingPage: 0
     property bool discardOnExit: false
     onClosing: function(event) {
@@ -72,28 +73,41 @@ ApplicationWindow {
 
     Rectangle {
         id: appbar
-        height: 52
+        height: root.compact ? 56 : 68
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
         color: Theme.surface
         Rectangle { height: 1; color: Theme.border; anchors.bottom: parent.bottom; width: parent.width }
         RowLayout {
-            anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 20; spacing: 8
-            Image {
-                objectName: "appLogo"
-                source: "../assets/app.png"
-                sourceSize.width: 96; sourceSize.height: 96
-                Layout.preferredWidth: 32; Layout.preferredHeight: 32
-                fillMode: Image.PreserveAspectFit
-                smooth: true; mipmap: true
+            anchors.fill: parent; anchors.leftMargin: 20; anchors.rightMargin: 20; spacing: 6
+            Rectangle {
+                Layout.preferredWidth: 40; Layout.preferredHeight: 40
+                color: Theme.accentSoft; radius: 12
+                Image {
+                    objectName: "appLogo"
+                    source: "../assets/app.png"
+                    sourceSize.width: 96; sourceSize.height: 96
+                    anchors.centerIn: parent; width: 30; height: 30
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true; mipmap: true
+                }
             }
-            Text { text: root.width < 1200 ? "Scanner" : "IP Scanner Helper"; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink; Layout.rightMargin: 14; textFormat: Text.PlainText }
-            AppButton { objectName: "navInventory"; text: "Dispositivos"; iconName: root.width >= 1280 ? "inventory" : ""; variant: root.currentPage === 0 ? "normal" : "quiet"; font.weight: root.currentPage === 0 ? Font.DemiBold : Font.Normal; onClicked: root.navigate(0) }
-            AppButton { objectName: "navTopology"; text: "Topologia"; iconName: root.width >= 1280 ? "topology" : ""; variant: root.currentPage === 1 ? "normal" : "quiet"; onClicked: root.navigate(1) }
-            AppButton { objectName: "navAddresses"; text: "Endereços IP"; iconName: root.width >= 1280 ? "addresses" : ""; variant: root.currentPage === 2 ? "normal" : "quiet"; onClicked: root.navigate(2) }
-            AppButton { objectName: "openHistory"; text: "Histórico"; iconName: root.width >= 1280 ? "history" : ""; variant: root.currentPage === 3 ? "normal" : "quiet"; onClicked: root.navigate(3) }
+            ColumnLayout {
+                spacing: 2; Layout.leftMargin: 4; Layout.rightMargin: root.width < 1200 ? 6 : 20
+                Text { text: root.width < 1200 ? "Scanner" : "IP Scanner Helper"; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.ink; textFormat: Text.PlainText }
+                Text { visible: root.width >= 1200; text: "INVENTÁRIO DE REDE"; font.pixelSize: 9; font.letterSpacing: 1.2; color: Theme.muted }
+            }
+            AppButton { objectName: "navInventory"; text: "Dispositivos"; iconName: root.width >= 1280 ? "inventory" : ""; variant: root.currentPage === 0 ? "selected" : "quiet"; font.weight: root.currentPage === 0 ? Font.DemiBold : Font.Normal; onClicked: root.navigate(0) }
+            AppButton { objectName: "navTopology"; text: "Topologia"; iconName: root.width >= 1280 ? "topology" : ""; variant: root.currentPage === 1 ? "selected" : "quiet"; onClicked: root.navigate(1) }
+            AppButton { objectName: "navAddresses"; text: "Endereços IP"; iconName: root.width >= 1280 ? "addresses" : ""; variant: root.currentPage === 2 ? "selected" : "quiet"; onClicked: root.navigate(2) }
+            AppButton { objectName: "openHistory"; text: "Histórico"; iconName: root.width >= 1280 ? "history" : ""; variant: root.currentPage === 3 ? "selected" : "quiet"; onClicked: root.navigate(3) }
             Item { Layout.fillWidth: true }
-            Text { visible: root.state.demo && root.width > 1150; text: "Demonstração"; font.pixelSize: 11; color: Theme.muted }
-            AppButton { objectName: "preferencesButton"; text: "Configurações"; iconName: "settings"; iconOnly: root.width < 1100; variant: root.currentPage === 4 ? "normal" : "quiet"; onClicked: root.navigate(4) }
+            Rectangle {
+                visible: root.state.demo && root.width > 1150
+                implicitWidth: demoLabel.implicitWidth + 20; implicitHeight: 26; radius: 13
+                color: Theme.subtle; border.color: Theme.border; Layout.rightMargin: 10
+                Text { id: demoLabel; anchors.centerIn: parent; text: "Demonstração"; font.pixelSize: 11; color: Theme.muted }
+            }
+            AppButton { objectName: "preferencesButton"; text: "Configurações"; iconName: "settings"; iconOnly: root.width < 1100; variant: root.currentPage === 4 ? "selected" : "quiet"; onClicked: root.navigate(4) }
         }
     }
     AppMenu {
@@ -112,8 +126,35 @@ ApplicationWindow {
         anchors.top: appbar.bottom; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: footer.top
         anchors.margins: 16
         spacing: 12
+        RowLayout {
+            Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 42 : 62
+            Layout.leftMargin: 4; Layout.rightMargin: 4; spacing: 24
+            ColumnLayout {
+                Layout.fillWidth: true; spacing: 4
+                Text { text: "Inventário de rede"; color: Theme.ink; font.pixelSize: root.width < 1100 ? 23 : 26; font.weight: Font.DemiBold }
+                Text { visible: !root.compact; text: "Equipamentos, serviços e identificação em um só lugar."; color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+            }
+            Repeater {
+                model: [
+                    {label: "Observados", value: root.state.deviceCount, tone: "normal"},
+                    {label: "Com categoria", value: root.state.deviceCount - root.state.metrics.sem_categoria, tone: "accent"},
+                    {label: "Sem categoria", value: root.state.metrics.sem_categoria, tone: "warning"}
+                ]
+                delegate: RowLayout {
+                    required property var modelData
+                    spacing: 20
+                    Rectangle { implicitWidth: 1; implicitHeight: 32; color: Theme.border }
+                    ColumnLayout {
+                        spacing: 1; Layout.minimumWidth: 78
+                        Text { text: String(modelData.value); color: modelData.tone === "accent" ? Theme.accent : modelData.tone === "warning" && modelData.value > 0 ? Theme.warning : Theme.ink; font.pixelSize: 24; font.weight: Font.DemiBold }
+                        Text { text: modelData.label; color: Theme.muted; font.pixelSize: 11 }
+                    }
+                }
+            }
+        }
         ScanToolbar {
             id: scanToolbar; Layout.fillWidth: true
+            compact: root.compact
             onSettingsRequested: function(tab) { root.openSettings(tab); }
         }
 
@@ -122,7 +163,7 @@ ApplicationWindow {
             Rectangle {
                 id: inventoryPanel
                 Layout.fillWidth: true; Layout.fillHeight: true
-                color: Theme.surface; radius: 8; border.color: Theme.border; clip: true
+                color: Theme.surface; radius: Theme.radius; border.color: Theme.border; clip: true
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 1; spacing: 0
                     RowLayout {
@@ -133,15 +174,15 @@ ApplicationWindow {
                             Text { text: root.state.networkContext.environment_label || "Coleta sem ambiente"; visible: root.state.networkContext.target_count > 0; color: Theme.muted; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText }
                         }
                         Text { visible: inventoryPanel.width > 800; text: root.ops.onlyFavorites ? root.state.visibleCount + " favoritos" : root.state.visibleCount + " de " + root.state.deviceCount; color: Theme.muted; font.pixelSize: 12 }
-                        AppField { id: searchField; objectName: "searchField"; Layout.fillWidth: true; Layout.minimumWidth: 140; placeholderText: "Buscar IP, nome, usuário ou serviço"; onTextChanged: scanner.search(text) }
+                        AppField { id: searchField; objectName: "searchField"; leadingIcon: "search"; Layout.fillWidth: true; Layout.minimumWidth: 140; placeholderText: "Buscar IP, nome, usuário ou serviço"; onTextChanged: scanner.search(text) }
                         AppButton { id: columnsButton; objectName: "columnsButton"; text: "Colunas"; iconName: "columns"; iconOnly: true; variant: "quiet"; onClicked: columnsPopup.visible ? columnsPopup.close() : columnsPopup.open() }
                         AppButton { objectName: "detailsButton"; text: root.state.detailsOpen ? "Fechar detalhes" : "Detalhes"; iconName: "panel"; iconOnly: inventoryPanel.width < 1000; enabled: root.state.selectedIp.length > 0; variant: "quiet"; onClicked: root.state.detailsOpen ? scanner.closeDetails() : scanner.openDetails() }
                         AppButton { id: exportButton; objectName: "exportButton"; text: "Exportar"; iconName: "export"; iconOnly: inventoryPanel.width < 1000; variant: "quiet"; enabled: root.state.canExportCsv && !root.state.scanning; onClicked: exportMenu.popup() }
                     }
                     RowLayout {
                         Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 10; spacing: 6
-                        AppButton { objectName: "allDevicesFilter"; text: "Todos"; variant: root.ops.onlyFavorites ? "quiet" : "normal"; implicitHeight: 32; onClicked: scanner.operations.showFavorites(false) }
-                        AppButton { objectName: "favoritesFilter"; text: "Favoritos · " + root.ops.favoriteCount; variant: root.ops.onlyFavorites ? "normal" : "quiet"; implicitHeight: 32; onClicked: { if (!root.state.environmentName.length) scanToolbar.focusEnvironment(); scanner.operations.showFavorites(true); } }
+                        AppButton { objectName: "allDevicesFilter"; text: "Todos"; variant: root.ops.onlyFavorites ? "quiet" : "selected"; implicitHeight: 32; onClicked: scanner.operations.showFavorites(false) }
+                        AppButton { objectName: "favoritesFilter"; text: "Favoritos · " + root.ops.favoriteCount; variant: root.ops.onlyFavorites ? "selected" : "quiet"; implicitHeight: 32; onClicked: { if (!root.state.environmentName.length) scanToolbar.focusEnvironment(); scanner.operations.showFavorites(true); } }
                         AppButton { objectName: "unknownCategoryFilter"; text: "Sem categoria"; visible: inventoryPanel.width >= 750; implicitHeight: 32; variant: root.qualityFilter === "Categoria não identificada" ? "normal" : "quiet"; onClicked: { let active = root.qualityFilter === "Categoria não identificada"; root.clearFilters(); if (!active) { root.qualityFilter = "Categoria não identificada"; scanner.quality(root.qualityFilter); } } }
                         AppCombo { id: categoryBox; objectName: "categoryCombo"; Layout.preferredWidth: inventoryPanel.width < 1000 ? 152 : 190; implicitHeight: 32; model: root.state.categories; onActivated: scanner.category(currentText) }
                         AppButton { id: qualityButton; objectName: "identificationFilterButton"; text: root.qualityFilter === "Todos" ? "Identificação" : root.qualityFilter; iconName: "filter"; iconOnly: inventoryPanel.width < 1050; implicitHeight: 32; variant: root.qualityFilter === "Todos" ? "quiet" : "normal"; onClicked: qualityMenu.visible ? qualityMenu.close() : qualityMenu.open() }
@@ -171,7 +212,7 @@ ApplicationWindow {
                             required property int column
                             required property var display
                             implicitWidth: scanner.columnWidth(column); implicitHeight: 38
-                            color: Theme.subtle
+                            color: Theme.tableHeader
                             Text { textFormat: Text.PlainText; anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 14; verticalAlignment: Text.AlignVCenter; text: { let state = scanner.state; return scanner.columnTitle(column); } color: Theme.muted; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight }
                             Rectangle { width: 1; height: 14; color: Theme.border; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter }
                             TapHandler { onTapped: scanner.sortColumn(column) }
@@ -205,14 +246,18 @@ ApplicationWindow {
                             if (explicit >= 0) return column === 0 && root.bulk.active ? Math.max(184, explicit) : explicit;
                             let natural = scanner.columnWidth(column);
                             if (column === 0 && root.bulk.active) natural = Math.max(184, natural);
-                            if (column === columns - 1) {
-                                let used = 0;
-                                for (let i = 0; i < column; i++) {
+                            // Share spare space across the descriptive columns,
+                            // while preserving every explicit user width.
+                            let weight = function(index) { return index === 1 ? 2 : index === 2 || index === columns - 1 ? 1 : 0; };
+                            if (weight(column) > 0) {
+                                let used = 0, flexible = 0;
+                                for (let i = 0; i < columns; i++) {
                                     let w = explicitColumnWidth(i);
                                     let base = w >= 0 ? w : scanner.columnWidth(i);
                                     used += i === 0 && root.bulk.active ? Math.max(184, base) : base;
+                                    if (w < 0) flexible += weight(i);
                                 }
-                                return Math.max(natural, width - used);
+                                return natural + Math.max(0, width - used) * weight(column) / Math.max(1, flexible);
                             }
                             return natural;
                         }
@@ -234,10 +279,21 @@ ApplicationWindow {
                             required property string columnKey
                             required property string categoryOrigin
                             implicitWidth: scanner.columnWidth(column); implicitHeight: 42
-                            color: root.state.selectedIp === rowIp || root.bulk.selectedIps.indexOf(rowIp) >= 0 ? Theme.selection : root.hoveredIp === rowIp ? Theme.subtle : row % 2 ? Theme.subtle : Theme.surface
-                            Rectangle { height: 1; width: parent.width; anchors.bottom: parent.bottom; color: Theme.hover }
+                            color: root.state.selectedIp === rowIp || root.bulk.selectedIps.indexOf(rowIp) >= 0 ? Theme.selection : root.hoveredIp === rowIp ? Theme.hover : row % 2 ? Theme.rowAlternate : Theme.surface
+                            Rectangle { height: 1; width: parent.width; anchors.bottom: parent.bottom; color: Theme.separator }
                             Rectangle { visible: column === 0 && root.state.selectedIp === rowIp; anchors.left: parent.left; height: parent.height; width: 3; color: Theme.accent }
-                            Text { anchors.fill: parent; anchors.leftMargin: cell.columnKey === "ip" && root.bulk.active ? 42 : 16; anchors.rightMargin: manualBadge.visible ? 62 : 14; text: cell.display; textFormat: Text.PlainText; color: cell.columnKey === "status" ? (cell.display === "Resposta confirmada" ? Theme.accent : cell.display === "Coleta incompleta" ? Theme.warning : Theme.muted) : cell.columnKey === "origem" || cell.display === "Nome não obtido" || cell.display === "Identificando…" ? Theme.muted : Theme.ink; font.family: cell.columnKey === "ip" || cell.columnKey === "mac" ? "Consolas" : Theme.font; font.pixelSize: 13; font.weight: cell.columnKey === "ip" ? Font.Medium : Font.Normal; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                            Text { visible: cell.columnKey !== "status"; anchors.fill: parent; anchors.leftMargin: cell.columnKey === "ip" && root.bulk.active ? 42 : 16; anchors.rightMargin: manualBadge.visible ? 62 : 14; text: cell.display; textFormat: Text.PlainText; color: cell.columnKey === "origem" || cell.display === "Nome não obtido" || cell.display === "Identificando…" ? Theme.muted : Theme.ink; font.family: cell.columnKey === "ip" || cell.columnKey === "mac" ? "Consolas" : Theme.font; font.pixelSize: 13; font.weight: cell.columnKey === "nome" ? Font.Medium : Font.Normal; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                            Rectangle {
+                                visible: cell.columnKey === "status"
+                                readonly property bool confirmed: cell.display === "Resposta confirmada"
+                                readonly property bool incomplete: cell.display === "Coleta incompleta"
+                                readonly property color tone: confirmed ? Theme.accent : incomplete ? Theme.warning : Theme.muted
+                                anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(statusLabel.implicitWidth + 30, Math.max(0, parent.width - 28)); height: 25; radius: 6
+                                color: confirmed ? Theme.accentSoft : incomplete ? Theme.warningSoft : Theme.subtle
+                                Rectangle { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 5; height: 5; radius: 3; color: parent.tone }
+                                Text { id: statusLabel; anchors.fill: parent; anchors.leftMargin: 21; anchors.rightMargin: 9; verticalAlignment: Text.AlignVCenter; text: cell.display; textFormat: Text.PlainText; font.pixelSize: 11; font.weight: Font.Medium; color: parent.tone; elide: Text.ElideRight }
+                            }
                             Text { id: manualBadge; objectName: cell.columnKey === "tipo" ? "categoryBadge:" + cell.rowIp : ""; visible: cell.columnKey === "tipo" && cell.categoryOrigin === "Manual"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: "Manual"; color: Theme.accent; font.pixelSize: 10 }
                             HoverHandler { id: cellHover; onHoveredChanged: root.hoveredIp = hovered ? cell.rowIp : "" }
                             ToolTip.visible: cellHover.hovered && cell.display.length > 24
@@ -251,6 +307,7 @@ ApplicationWindow {
                             SelectionCheckBox { objectName: cell.columnKey === "ip" ? "bulkCheck:" + cell.rowIp : ""; visible: cell.columnKey === "ip" && root.bulk.active; anchors.left: parent.left; anchors.leftMargin: 6; anchors.verticalCenter: parent.verticalCenter; checked: root.bulk.selectedIps.indexOf(cell.rowIp) >= 0; enabled: root.bulk.available && root.bulk.eligibleIps.indexOf(cell.rowIp) >= 0; onClicked: scanner.bulkCategories.toggle(cell.rowIp); Accessible.name: "Selecionar " + cell.rowIp }
                         }
                         Text { textFormat: Text.PlainText;
+                            id: emptyState
                             parent: table
                             objectName: "inventoryEmptyState"
                             anchors.centerIn: parent; visible: root.state.visibleCount === 0
@@ -262,6 +319,20 @@ ApplicationWindow {
                                      : "Nenhum favorito corresponde aos filtros.")
                                   : root.state.deviceCount ? "Nenhum resultado para estes filtros." : root.state.scanning ? "Aguardando respostas da rede…" : "Informe uma faixa de IPs para iniciar."
                             font.pixelSize: 15; color: Theme.muted
+                        }
+                        Rectangle {
+                            parent: table; visible: emptyState.visible && table.height >= 230
+                            anchors.horizontalCenter: emptyState.horizontalCenter
+                            anchors.bottom: emptyState.top; anchors.bottomMargin: emptyHeading.implicitHeight + 20
+                            width: 52; height: 52; radius: 16; color: Theme.accentSoft
+                            NavIcon { anchors.centerIn: parent; name: "search"; size: 24; color: Theme.accent }
+                        }
+                        Text {
+                            id: emptyHeading; parent: table; visible: emptyState.visible
+                            anchors.horizontalCenter: emptyState.horizontalCenter
+                            anchors.bottom: emptyState.top; anchors.bottomMargin: 8
+                            text: root.state.scanning ? "Coleta em andamento" : root.state.deviceCount || root.ops.onlyFavorites ? "Nenhum resultado para exibir" : "Comece uma nova coleta"
+                            font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.ink
                         }
                     }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
@@ -289,7 +360,8 @@ ApplicationWindow {
     Rectangle {
         id: footer
         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-        height: 34; color: Theme.background
+        height: 36; color: Theme.surface
+        Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border }
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 24; spacing: 16
             Rectangle { width: 6; height: 6; radius: 3; color: root.state.scanning ? Theme.accent : Theme.muted }

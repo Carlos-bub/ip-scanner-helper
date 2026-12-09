@@ -20,11 +20,13 @@ Basic.Button {
     font.weight: Font.Medium
     Accessible.name: text
     background: Rectangle {
-        radius: 6
+        radius: Theme.controlRadius
         color: !control.enabled ? Theme.disabled : control.variant === "primary" ? (control.down ? Theme.accentDown : control.hovered ? Theme.accentHover : Theme.accent)
-                    : control.variant === "danger" ? Theme.dangerFill : control.down ? Theme.hover : control.hovered ? Theme.subtle : Theme.surface
-        border.width: control.activeFocus ? 2 : control.variant === "quiet" || control.variant === "primary" ? 0 : 1
+                    : control.variant === "danger" ? Theme.dangerFill : control.variant === "selected" ? (control.hovered ? Theme.menuHighlight : Theme.accentSoft)
+                    : control.down ? Theme.hover : control.hovered ? Theme.hover : control.variant === "quiet" ? "transparent" : Theme.surface
+        border.width: control.activeFocus ? 2 : control.variant === "quiet" || control.variant === "primary" || control.variant === "selected" ? 0 : 1
         border.color: control.activeFocus ? Theme.accent : Theme.border
+        Behavior on color { ColorAnimation { duration: 100 } }
     }
     contentItem: Item {
         id: content

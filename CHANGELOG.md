@@ -1,5 +1,12 @@
 # Histórico de alterações
 
+## 2.5.0 — 2026-12-09
+
+- Composição visual renovada: navegação com página ativa destacada, resumo do inventário e painel próprio para os controles da coleta.
+- Tabela com melhor distribuição das colunas, busca com ícone e estados acompanhados de texto, ponto e fundo; larguras ajustadas pelo usuário preservadas.
+- Controles, títulos e superfícies consistentes nos temas claro e escuro, com cabeçalho mais compacto em janelas baixas.
+- Galeria atualizada com capturas reais da interface e equipamentos fictícios.
+
 ## 2.4.0 — 2026-11-03
 
 - Seleção múltipla de equipamentos observados e categoria manual em lote, com atalho Sem categoria, seleção dos resultados visíveis, revisão dos IPs/ambiente e restauração automática sem apagar apelidos.

@@ -1,6 +1,6 @@
 # Demonstração da interface
 
-Capturas da interface Qt Quick das fontes atuais, atualizadas em **30/10/2026**. Equipamentos, usuários, ambientes, sessões, compartilhamentos e relações de rede são fictícios. Os cenários usam serviços simulados e bancos temporários, sem consultar a rede ou executar comandos remotos reais.
+Capturas da interface Qt Quick das fontes atuais, atualizadas em **09/12/2026**. Equipamentos, usuários, ambientes, sessões, compartilhamentos e relações de rede são fictícios. Os cenários usam serviços simulados e bancos temporários, sem consultar a rede ou executar comandos remotos reais.
 
 O modo `--demo` incluído no aplicativo apresenta seis equipamentos em `192.0.2.0/24`. Algumas capturas usam cenários de teste adicionais para demonstrar histórico, permissões e consultas sob demanda. Elas não representam resultados de uma rede real nem uma confirmação de precisão da descoberta.
 

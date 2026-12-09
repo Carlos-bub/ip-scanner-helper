@@ -14,6 +14,17 @@ A aplicação abre em **Dispositivos**, com a tabela ocupando a área principal 
 
 ## Dispositivos
 
+A abertura reúne um resumo compacto de equipamentos observados, com categoria
+e sem categoria. Esses totais representam o inventário atual, independentemente
+dos filtros da tabela. A navegação destaca a página selecionada, e os controles
+da próxima coleta ficam agrupados em um painel próprio.
+
+A tabela distribui o espaço disponível entre as colunas descritivas e preserva
+as larguras ajustadas manualmente. O estado da coleta combina texto, ponto e
+fundo discreto; confirmações e coletas incompletas continuam identificáveis
+sem depender apenas da cor. A mesma linguagem de controles e superfícies é
+aplicada aos temas claro e escuro.
+
 A barra de coleta reúne interface, faixa, **Ambiente**, modo e **Parâmetros**. O ambiente identifica a rede para favoritos, apelidos e histórico. Duas redes com o mesmo CIDR não são associadas automaticamente.
 
 A busca encontra IP, nome, usuário Windows ou serviço. Os filtros separam categorias e registros sem nome, sem MAC ou sem categoria identificada. **Colunas** configura os campos visíveis; **Usar colunas essenciais** restaura IP, nome, categoria e estado da coleta. Arraste a borda dos cabeçalhos para ajustar larguras.

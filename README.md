@@ -14,7 +14,7 @@ python -m venv .venv
 
 Requisitos: Windows 10/11 x64 e Python 3.11 ou superior. O modo `--demo` usa seis equipamentos fictícios em `192.0.2.0/24`, sem descobrir interfaces, consultar a rede ou acessar preferências pessoais. As ações de rede ficam desabilitadas.
 
-A versão **2.4.0** possui build Windows validada. As capturas mostram a interface com dados fictícios. Os pacotes ficam em `dist/portfolio/`, fora do Git; veja o [relatório de validação](docs/releases/validation-2.4.0.md).
+A versão **2.5.0** renova a composição visual do aplicativo, com resumo do inventário, controles de coleta agrupados e estados destacados na tabela. As capturas mostram a interface com dados fictícios. Os pacotes Windows e de fontes ficam em `dist/portfolio/`, fora do Git; veja o [relatório de validação](docs/releases/validation-2.5.0.md).
 
 ## Recursos
 

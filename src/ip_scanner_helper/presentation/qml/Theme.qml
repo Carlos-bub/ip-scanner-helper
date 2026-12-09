@@ -23,5 +23,12 @@ QtObject {
     readonly property color menuHighlight: dark ? "#314d43" : "#e4eee9"
     readonly property color menuDisabledInk: dark ? "#9ba8b6" : "#687681"
     readonly property color menuBorder: dark ? "#52606f" : "#cad3db"
+    readonly property color accentSoft: dark ? "#203a33" : "#e8f3ee"
+    readonly property color warningSoft: dark ? "#3b3221" : "#fbf3e3"
+    readonly property color rowAlternate: dark ? "#1d232b" : "#fbfcfd"
+    readonly property color tableHeader: dark ? "#242d37" : "#edf2f5"
+    readonly property color separator: dark ? "#2b3540" : "#edf1f4"
+    readonly property int radius: 12
+    readonly property int controlRadius: 8
     readonly property string font: "Segoe UI"
 }

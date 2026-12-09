@@ -29,7 +29,7 @@ Item {
         spacing: 12
         RowLayout {
             Layout.fillWidth: true
-            Text { textFormat: Text.PlainText; text: dialog.addressesMode ? "Endereços IP" : "Histórico"; font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.ink; Layout.fillWidth: true }
+            Text { textFormat: Text.PlainText; text: dialog.addressesMode ? "Endereços IP" : "Histórico"; font.pixelSize: 26; font.weight: Font.DemiBold; color: Theme.ink; Layout.fillWidth: true }
         }
         Text { textFormat: Text.PlainText;
             Layout.fillWidth: true

@@ -3,15 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQml.Models
 
-ColumnLayout {
+Rectangle {
     id: bar
+    property bool compact: false
+    implicitHeight: controls.implicitHeight + (compact ? 24 : 32)
+    color: Theme.surface; radius: Theme.radius; border.color: Theme.border
     property var state: scanner.state
     property var ops: scanner.operations.state
     readonly property string community: communityField.text
     readonly property int workers: Number(workersField.text)
     readonly property real targetTimeout: Number(timeoutField.text)
     signal settingsRequested(int tab)
-    spacing: 6
 
     function syncSettings() {
         let settings = scanner.state;
@@ -28,10 +30,11 @@ ColumnLayout {
     Connections { target: scanner; function onSettingsChanged() { bar.syncSettings(); } }
 
     RowLayout {
-        Layout.fillWidth: true; spacing: 10
+        id: controls
+        anchors.fill: parent; anchors.margins: bar.compact ? 12 : 16; spacing: 12
         ColumnLayout {
-            Layout.preferredWidth: 180; Layout.minimumWidth: 145; spacing: 5
-            Text { text: "Ambiente"; color: Theme.muted; font.pixelSize: 11 }
+            Layout.fillWidth: true; Layout.preferredWidth: 240; Layout.maximumWidth: 300; Layout.minimumWidth: 165; spacing: 6
+            Text { text: "Ambiente"; color: Theme.muted; font.pixelSize: 11; font.weight: Font.DemiBold }
             AppField {
                 id: environmentField; objectName: "environmentField"
                 Layout.fillWidth: true; maximumLength: 120; rightPadding: 34
@@ -50,8 +53,8 @@ ColumnLayout {
             }
         }
         ColumnLayout {
-            Layout.fillWidth: true; Layout.minimumWidth: 190; spacing: 5
-            Text { text: bar.ops.onlyFavorites ? "Alvos da coleta" : "Faixa de IPs"; color: Theme.muted; font.pixelSize: 11 }
+            Layout.fillWidth: true; Layout.preferredWidth: 360; Layout.minimumWidth: 190; spacing: 6
+            Text { text: bar.ops.onlyFavorites ? "Alvos da coleta" : "Faixa de IPs"; color: Theme.muted; font.pixelSize: 11; font.weight: Font.DemiBold }
             AppField {
                 objectName: "targetField"; Layout.fillWidth: true
                 text: bar.ops.onlyFavorites ? "" : bar.state.target
@@ -62,8 +65,8 @@ ColumnLayout {
             }
         }
         ColumnLayout {
-            spacing: 5
-            Text { text: "Identificação"; color: Theme.muted; font.pixelSize: 11 }
+            spacing: 6
+            Text { text: "Identificação"; color: Theme.muted; font.pixelSize: 11; font.weight: Font.DemiBold }
             AppCombo {
                 id: modeBox; objectName: "modeBox"; Layout.preferredWidth: 110
                 model: ["Rápido", "Completo"]; enabled: !bar.state.scanning
@@ -77,7 +80,8 @@ ColumnLayout {
         }
         AppButton {
             id: scanButton; objectName: "scanButton"
-            Layout.preferredWidth: 146; Layout.alignment: Qt.AlignBottom
+            Layout.preferredWidth: 158; Layout.alignment: Qt.AlignBottom
+            iconName: bar.state.scanning ? "stop" : "scan"
             text: bar.state.stopping ? "Encerrando…" : bar.state.scanning ? "Parar coleta" : bar.ops.onlyFavorites ? "Varrer favoritos" : "Varrer rede"
             variant: bar.state.scanning ? "danger" : "primary"
             enabled: !bar.state.demo && !bar.state.stopping && (bar.state.scanning || (!bar.ops.onlyFavorites || (bar.ops.favoriteCount > 0 && !bar.ops.favoritesBusy)))
@@ -106,7 +110,7 @@ ColumnLayout {
         x: Math.max(20 - parametersButton.mapToItem(Overlay.overlay, 0, 0).x, parent.width - width)
         y: parent.height + 8
         focus: true; closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-        background: Rectangle { color: Theme.surface; radius: 8; border.color: Theme.border }
+        background: Rectangle { color: Theme.surface; radius: Theme.radius; border.color: Theme.menuBorder }
         contentItem: ColumnLayout {
             spacing: 14
             Text { text: "Parâmetros da coleta"; color: Theme.ink; font.pixelSize: 17; font.weight: Font.DemiBold }

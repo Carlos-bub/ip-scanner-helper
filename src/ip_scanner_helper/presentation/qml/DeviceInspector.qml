@@ -19,7 +19,7 @@ Rectangle {
     signal mapRequested()
     signal l2Requested()
     signal powerRequested(string action)
-    color: Theme.surface; border.color: Theme.border; radius: 8
+    color: Theme.surface; border.color: Theme.border; radius: Theme.radius
 
     function fieldValue(key) { return String(device[key] || "Não disponível"); }
     function nameText() {
@@ -63,7 +63,7 @@ Rectangle {
                     font.pixelSize: 11
                     onClicked: inspector.currentTab = index
                     objectName: inspector.interactive ? "inspectorTab" + index : "topologyInspectorTab" + index
-                    Rectangle { height: 2; width: parent.width; anchors.bottom: parent.bottom; color: inspector.currentTab === index ? Theme.accent : Theme.border }
+                    Rectangle { height: 2; width: parent.width - 12; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; radius: 1; color: inspector.currentTab === index ? Theme.accent : "transparent" }
                 }
             }
         }

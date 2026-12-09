@@ -12,6 +12,9 @@ Item {
     implicitHeight: size
 
     readonly property var paths: ({
+        "search": "M21 21l-4.3-4.3 M19 11a8 8 0 1 1-16 0a8 8 0 1 1 16 0",
+        "scan": "M3 7V3h4 M17 3h4v4 M21 17v4h-4 M7 21H3v-4 M7 12h10 M12 7v10",
+        "stop": "M6 6h12v12H6z",
         "inventory": "M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01",
         "addresses": "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
         "chevronDown": "M6 9l6 6 6-6",

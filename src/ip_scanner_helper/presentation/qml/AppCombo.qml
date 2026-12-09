@@ -9,7 +9,7 @@ Basic.ComboBox {
     leftPadding: 12
     rightPadding: 28
     background: Rectangle {
-        radius: 6
+        radius: Theme.controlRadius
         color: control.enabled ? Theme.surface : Theme.disabled
         border.color: control.activeFocus ? Theme.accent : Theme.border
         border.width: control.activeFocus ? 2 : 1

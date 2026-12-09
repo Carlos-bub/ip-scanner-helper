@@ -5,6 +5,8 @@ Os comandos e links foram ajustados à estrutura atual do repositório.
 As capturas compartilhadas em `assets/screenshots/` acompanham a interface
 das fontes atuais; descrições históricas se referem à versão de cada relatório.
 
+- [Versão 2.5.0 — composição visual renovada](validation-2.5.0.md)
+
 - [Versão 2.4.0](validation-2.4.0.md)
 
 - [Versão 2.3.0 — build Windows e pacotes validados](validation-2.3.0.md)

@@ -1,13 +1,13 @@
 # Distribuição e integridade dos pacotes
 
-A versão 2.4.0 possui distribuição Windows validada localmente. Os comandos
+A versão 2.5.0 possui distribuição Windows validada localmente. Os comandos
 de teste e documentação não geram executáveis; build, empacotamento e
 publicação no GitHub Releases são etapas separadas.
 
-A entrega inclui os ajustes de consultas sem resposta, ambientes, CSV completo
-e categorias em lote. Artefatos 2.3.0 foram preservados e não contêm essas
-alterações. Fontes alteradas exigem novo ciclo de build e validação antes de
-gerar uma distribuição correspondente.
+A entrega renova a composição visual, os controles compartilhados e a leitura
+do inventário nos temas claro e escuro. Os artefatos 2.4.0 foram preservados e
+mantêm a interface anterior. Fontes alteradas exigem novo ciclo de build e
+validação antes de gerar uma distribuição correspondente.
 
 ## Conteúdo de cada distribuição
 

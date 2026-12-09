@@ -99,7 +99,7 @@ Item {
         spacing: 16
         RowLayout {
             Layout.fillWidth: true; spacing: 10
-            Text { textFormat: Text.PlainText; text: "Configurações"; font.pixelSize: 22; font.weight: Font.DemiBold; color: Theme.ink }
+            Text { textFormat: Text.PlainText; text: "Configurações"; font.pixelSize: 26; font.weight: Font.DemiBold; color: Theme.ink }
             Item { Layout.fillWidth: true }
             AppButton { objectName: "preferencesCancel"; text: dialog.currentTab === 3 || dialog.currentTab === 7 ? "Voltar" : "Descartar"; onClicked: { if (dialog.currentTab === 3 || dialog.currentTab === 7) dialog.leaveRequested(); else { dialog.requestedTab = dialog.currentTab; dialog.open(); } } }
             AppButton {
@@ -123,7 +123,7 @@ Item {
                         required property var modelData
                         objectName: modelData.tab === 0 ? "settingsCollectionSection" : "preferencesTab" + modelData.tab
                         text: modelData.label; Layout.fillWidth: true
-                        variant: dialog.currentTab === modelData.tab || (modelData.tab === 0 && dialog.currentTab < 3) ? "normal" : "quiet"
+                        variant: dialog.currentTab === modelData.tab || (modelData.tab === 0 && dialog.currentTab < 3) ? "selected" : "quiet"
                         onClicked: { dialog.currentTab = modelData.tab; if (modelData.tab === 7) scanner.environments.refresh(); }
                     }
                 }
@@ -141,7 +141,7 @@ Item {
                             required property string modelData
                             required property int index
                             objectName: "preferencesTab" + index
-                            text: modelData; variant: dialog.currentTab === index ? "normal" : "quiet"
+                            text: modelData; variant: dialog.currentTab === index ? "selected" : "quiet"
                             onClicked: dialog.currentTab = index
                         }
                     }

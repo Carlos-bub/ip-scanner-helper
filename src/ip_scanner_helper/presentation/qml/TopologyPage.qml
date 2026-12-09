@@ -251,7 +251,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true; spacing: 10
-            Text { text: "Topologia"; color: Theme.ink; font.pixelSize: 20; font.weight: Font.DemiBold }
+            Text { text: "Topologia"; color: Theme.ink; font.pixelSize: 26; font.weight: Font.DemiBold }
             Text { text: page.totalNodes + " equipamentos · " + (scanner.state.networkContext.environment_label || "Coleta sem ambiente"); color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText }
             Item { Layout.fillWidth: true }
             AppButton { text: "Exportar"; iconName: "export"; variant: "quiet"; enabled: page.totalNodes > 0 && !scanner.state.scanning; onClicked: page.exportRequested() }
@@ -266,7 +266,7 @@ Item {
             }
             AppField {
                 id: search; objectName: "topologySearch"
-                placeholderText: "Buscar equipamento"; Layout.fillWidth: true; Layout.minimumWidth: 150
+                placeholderText: "Buscar equipamento"; leadingIcon: "search"; Layout.fillWidth: true; Layout.minimumWidth: 150
                 onTextEdited: page.arrange(true)
             }
             AppCombo {
